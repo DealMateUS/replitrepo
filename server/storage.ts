@@ -112,15 +112,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getLeads(filters?: { assignedAgentId?: string; status?: string }): Promise<Lead[]> {
-    let query = db.select().from(leads);
+    let conditions = [];
     
     if (filters?.assignedAgentId) {
-      query = query.where(eq(leads.assignedAgentId, filters.assignedAgentId));
+      conditions.push(eq(leads.assignedAgentId, filters.assignedAgentId));
     }
     
     if (filters?.status) {
-      query = query.where(eq(leads.status, filters.status));
+      conditions.push(eq(leads.status, filters.status));
     }
+    
+    const query = conditions.length > 0 
+      ? db.select().from(leads).where(and(...conditions))
+      : db.select().from(leads);
     
     return await query.orderBy(desc(leads.createdAt));
   }
@@ -145,25 +149,25 @@ export class DatabaseStorage implements IStorage {
     underContract: number;
     thisMonthVolume: string;
   }> {
-    let baseQuery = db.select({ count: count() }).from(leads);
+    // Total leads count
+    const totalQuery = agentId 
+      ? db.select({ count: count() }).from(leads).where(eq(leads.assignedAgentId, agentId))
+      : db.select({ count: count() }).from(leads);
+    const [totalResult] = await totalQuery;
     
+    // Hot leads count
+    const hotConditions = [eq(leads.status, 'hot')];
     if (agentId) {
-      baseQuery = baseQuery.where(eq(leads.assignedAgentId, agentId));
+      hotConditions.push(eq(leads.assignedAgentId, agentId));
     }
+    const [hotResult] = await db.select({ count: count() }).from(leads).where(and(...hotConditions));
 
-    const [totalResult] = await baseQuery;
-    
-    let hotQuery = db.select({ count: count() }).from(leads).where(eq(leads.status, 'hot'));
+    // Under contract leads count
+    const contractConditions = [eq(leads.status, 'under_contract')];
     if (agentId) {
-      hotQuery = hotQuery.where(eq(leads.assignedAgentId, agentId));
+      contractConditions.push(eq(leads.assignedAgentId, agentId));
     }
-    const [hotResult] = await hotQuery;
-
-    let contractQuery = db.select({ count: count() }).from(leads).where(eq(leads.status, 'under_contract'));
-    if (agentId) {
-      contractQuery = contractQuery.where(eq(leads.assignedAgentId, agentId));
-    }
-    const [contractResult] = await contractQuery;
+    const [contractResult] = await db.select({ count: count() }).from(leads).where(and(...contractConditions));
 
     return {
       total: totalResult.count,
@@ -182,11 +186,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getMarketplaceListings(filters?: { isActive?: boolean }): Promise<MarketplaceListing[]> {
-    let query = db.select().from(marketplaceListings);
-    
-    if (filters?.isActive !== undefined) {
-      query = query.where(eq(marketplaceListings.isActive, filters.isActive));
-    }
+    const query = filters?.isActive !== undefined
+      ? db.select().from(marketplaceListings).where(eq(marketplaceListings.isActive, filters.isActive))
+      : db.select().from(marketplaceListings);
     
     return await query.orderBy(desc(marketplaceListings.createdAt));
   }

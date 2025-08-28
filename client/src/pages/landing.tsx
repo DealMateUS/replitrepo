@@ -61,19 +61,19 @@ export default function Landing() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div className="text-center lg:text-left">
               <h1 className="text-4xl md:text-6xl font-bold leading-tight mb-6">
-                Sell Your Home <span className="text-secondary">Quickly</span> Without Hassle
+                Take Control of Your <span className="text-secondary">Property Sale</span> Without Realtors or Fees
               </h1>
               <p className="text-xl text-primary-foreground/90 mb-8 leading-relaxed">
-                Skip the traditional real estate process. Get a fair cash offer in 24 hours with no repairs, no showings, and no commission fees.
+                Our proprietary matching system connects you directly with serious buyers. Set your price range using our No Negotiation Pricing Model and let qualified buyers find you - just like a dating app for real estate.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
                 <Button 
                   size="lg" 
                   className="bg-secondary text-secondary-foreground hover:bg-secondary/90 transform hover:scale-105 transition-all px-8 py-4 text-lg"
                   onClick={scrollToPropertyForm}
-                  data-testid="button-get-cash-offer"
+                  data-testid="button-get-matched"
                 >
-                  Get My Cash Offer
+                  Get Matched with Buyers
                 </Button>
                 <Button 
                   variant="outline" 
@@ -94,8 +94,8 @@ export default function Landing() {
                 className="rounded-2xl shadow-2xl w-full"
               />
               <div className="absolute -bottom-6 -left-6 bg-card text-card-foreground p-6 rounded-xl shadow-lg">
-                <div className="text-3xl font-bold text-secondary">$247K</div>
-                <div className="text-sm text-muted-foreground">Average cash offer</div>
+                <div className="text-3xl font-bold text-secondary">98%</div>
+                <div className="text-sm text-muted-foreground">Successful matches</div>
               </div>
             </div>
           </div>
@@ -107,8 +107,8 @@ export default function Landing() {
         <section id="property-form" className="py-16 bg-muted/30">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-12">
-              <h2 className="text-3xl font-bold text-foreground mb-4">Get Your Cash Offer in 3 Simple Steps</h2>
-              <p className="text-xl text-muted-foreground">Tell us about your property and we'll provide a no-obligation cash offer</p>
+              <h2 className="text-3xl font-bold text-foreground mb-4">Get Matched with Serious Buyers in 3 Simple Steps</h2>
+              <p className="text-xl text-muted-foreground">Set your price range and let our matching system connect you with qualified buyers</p>
             </div>
             
             <Card className="shadow-xl">
@@ -125,39 +125,38 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-bold text-foreground mb-4">Why Choose DealMate?</h2>
-            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">We've revolutionized the home selling process to save you time, money, and stress</p>
+            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">Our proprietary matching system and No Negotiation Pricing Model puts you in complete control</p>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             <Card className="p-8 card-hover border border-border">
               <div className="w-12 h-12 bg-secondary/10 rounded-xl flex items-center justify-center mb-6">
                 <svg className="w-6 h-6 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">Fast Cash Offers</h3>
-              <p className="text-muted-foreground">Get a competitive cash offer within 24 hours. No waiting for buyer financing or lengthy approval processes.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">Smart Buyer Matching</h3>
+              <p className="text-muted-foreground">Like a dating app for real estate. Our algorithm connects your property with buyers actively looking in your price range and area.</p>
             </Card>
             
             <Card className="p-8 card-hover border border-border">
               <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center mb-6">
                 <svg className="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-4m-5 0H3m2 0h3M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 4h1m4 0h1"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/>
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">No Repairs Needed</h3>
-              <p className="text-muted-foreground">Sell your home as-is. We buy properties in any condition, saving you thousands on repairs and renovations.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">No Negotiation Pricing</h3>
+              <p className="text-muted-foreground">Set your maximum and minimum acceptable prices. Buyers know your range upfront - no haggling, no games, just transparent pricing.</p>
             </Card>
             
             <Card className="p-8 card-hover border border-border">
               <div className="w-12 h-12 bg-accent/10 rounded-xl flex items-center justify-center mb-6">
                 <svg className="w-6 h-6 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"/>
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">Local Expertise</h3>
-              <p className="text-muted-foreground">Our team knows your local market inside and out, ensuring you get the best possible offer for your property.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">You're in Control</h3>
+              <p className="text-muted-foreground">Set your own terms, timeline, and price range. No pressure from realtors, no commission fees, just you controlling your sale.</p>
             </Card>
             
             <Card className="p-8 card-hover border border-border">
@@ -173,11 +172,12 @@ export default function Landing() {
             <Card className="p-8 card-hover border border-border">
               <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center mb-6">
                 <svg className="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">Secure Process</h3>
-              <p className="text-muted-foreground">Your information is protected with bank-level security. All transactions are handled by licensed professionals.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">Only Qualified Buyers</h3>
+              <p className="text-muted-foreground">Our platform verifies buyers and matches them based on their actual budget and criteria - no tire kickers or window shoppers.</p>
             </Card>
             
             <Card className="p-8 card-hover border border-border">
@@ -186,8 +186,8 @@ export default function Landing() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">Fast Closing</h3>
-              <p className="text-muted-foreground">Close on your timeline. We can close in as little as 7 days or work with your preferred timeline.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">Direct Connection</h3>
+              <p className="text-muted-foreground">Connect directly with serious buyers who are already pre-qualified and actively looking in your area and price range.</p>
             </Card>
           </div>
         </div>
@@ -197,8 +197,8 @@ export default function Landing() {
       <section id="how-it-works" className="py-20 bg-muted/20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <h2 className="text-4xl font-bold text-foreground mb-4">How It Works</h2>
-            <p className="text-xl text-muted-foreground">Simple, transparent process from start to finish</p>
+            <h2 className="text-4xl font-bold text-foreground mb-4">How Our Matching System Works</h2>
+            <p className="text-xl text-muted-foreground">Just like a dating app, but for connecting properties with perfect buyers</p>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -206,24 +206,24 @@ export default function Landing() {
               <div className="w-20 h-20 bg-secondary rounded-full flex items-center justify-center mx-auto mb-6">
                 <span className="text-2xl font-bold text-secondary-foreground">1</span>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">Submit Your Property</h3>
-              <p className="text-muted-foreground">Tell us about your property using our simple form. It takes less than 3 minutes.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">List Your Property</h3>
+              <p className="text-muted-foreground">Add your property details and set your No Negotiation Price range. Takes less than 3 minutes to create your profile.</p>
             </div>
             
             <div className="text-center">
               <div className="w-20 h-20 bg-primary rounded-full flex items-center justify-center mx-auto mb-6">
                 <span className="text-2xl font-bold text-primary-foreground">2</span>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">Get Your Offer</h3>
-              <p className="text-muted-foreground">We analyze your property and present a fair cash offer within 24 hours.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">Get Matched</h3>
+              <p className="text-muted-foreground">Our algorithm instantly matches you with qualified buyers actively searching in your price range and area.</p>
             </div>
             
             <div className="text-center">
               <div className="w-20 h-20 bg-accent rounded-full flex items-center justify-center mx-auto mb-6">
                 <span className="text-2xl font-bold text-accent-foreground">3</span>
               </div>
-              <h3 className="text-xl font-semibold text-foreground mb-4">Close & Get Paid</h3>
-              <p className="text-muted-foreground">Accept the offer and close on your timeline. Get paid at closing with no surprises.</p>
+              <h3 className="text-xl font-semibold text-foreground mb-4">Review & Accept</h3>
+              <p className="text-muted-foreground">Review offers from matched buyers within your price range. Accept the best offer and close on your terms.</p>
             </div>
           </div>
         </div>
@@ -253,7 +253,7 @@ export default function Landing() {
               <div className="flex space-x-1 mb-4">
                 <span className="text-accent">★★★★★</span>
               </div>
-              <p className="text-muted-foreground">"DealMate made selling my inherited property so easy. I got a fair offer within 24 hours and closed in 2 weeks. No stress, no repairs needed."</p>
+              <p className="text-muted-foreground">"DealMate's matching system connected me with 3 serious buyers in my price range within 48 hours. I had complete control over the process and saved $12,000 in realtor fees."</p>
             </Card>
             
             <Card className="p-8 border border-border">
@@ -271,7 +271,7 @@ export default function Landing() {
               <div className="flex space-x-1 mb-4">
                 <span className="text-accent">★★★★★</span>
               </div>
-              <p className="text-muted-foreground">"After a job relocation, I needed to sell quickly. DealMate's team was professional and transparent throughout the entire process. Highly recommended!"</p>
+              <p className="text-muted-foreground">"The No Negotiation Pricing Model was perfect for my situation. I set my price range, and buyers knew exactly what I'd accept. No games, no haggling - just a clean, fast sale."</p>
             </Card>
             
             <Card className="p-8 border border-border">
@@ -289,7 +289,7 @@ export default function Landing() {
               <div className="flex space-x-1 mb-4">
                 <span className="text-accent">★★★★★</span>
               </div>
-              <p className="text-muted-foreground">"I was hesitant about selling to a cash buyer, but DealMate exceeded my expectations. Fair price, fast closing, and excellent communication."</p>
+              <p className="text-muted-foreground">"Being matched with pre-qualified buyers who were already interested in my price range made the whole process stress-free. I felt in control the entire time."</p>
             </Card>
           </div>
         </div>
@@ -307,7 +307,7 @@ export default function Landing() {
                 <span className="text-xl font-bold text-foreground">DealMate</span>
               </div>
               <p className="text-muted-foreground mb-4 max-w-md">
-                Revolutionizing the real estate industry with fast, fair, and hassle-free home selling solutions.
+                Revolutionizing real estate with our proprietary matching system that connects property owners directly with qualified buyers. No realtors, no fees, complete control.
               </p>
               <div className="flex space-x-4">
                 <a href="#" className="text-muted-foreground hover:text-primary transition-colors">

@@ -34,16 +34,21 @@ export default function Dashboard() {
   }, [isAuthenticated, isLoading, toast]);
 
   // Fetch lead stats
-  const { data: leadStats } = useQuery({
+  const { data: leadStats } = useQuery<{
+    total: number;
+    hot: number;
+    underContract: number;
+    thisMonthVolume: string;
+  }>({
     queryKey: ['/api/leads/stats'],
-    enabled: isAuthenticated && user?.role === 'agent',
+    enabled: isAuthenticated && (user as any)?.role === 'agent',
     retry: false,
   });
 
   // Fetch leads
-  const { data: leads = [], isLoading: leadsLoading } = useQuery({
+  const { data: leads = [], isLoading: leadsLoading } = useQuery<Lead[]>({
     queryKey: ['/api/leads'],
-    enabled: isAuthenticated && user?.role === 'agent',
+    enabled: isAuthenticated && (user as any)?.role === 'agent',
     retry: false,
   });
 
@@ -89,7 +94,7 @@ export default function Dashboard() {
     );
   }
 
-  if (!user || user.role !== 'agent') {
+  if (!user || (user as any)?.role !== 'agent') {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Card className="w-full max-w-md mx-4">
@@ -125,16 +130,16 @@ export default function Dashboard() {
             
             <div className="flex items-center space-x-4">
               <div className="flex items-center space-x-2">
-                {user.profileImageUrl && (
+                {(user as any)?.profileImageUrl && (
                   <img 
-                    src={user.profileImageUrl} 
+                    src={(user as any).profileImageUrl} 
                     alt="User avatar" 
                     className="w-8 h-8 rounded-full"
                     data-testid="img-avatar"
                   />
                 )}
                 <span className="text-sm font-medium text-foreground" data-testid="text-username">
-                  {user.firstName} {user.lastName}
+                  {(user as any)?.firstName} {(user as any)?.lastName}
                 </span>
               </div>
               
