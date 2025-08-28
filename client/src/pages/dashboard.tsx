@@ -1,0 +1,453 @@
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import type { Lead } from "@shared/schema";
+
+export default function Dashboard() {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const { toast } = useToast();
+  const [activeSection, setActiveSection] = useState('leads');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+      return;
+    }
+  }, [isAuthenticated, isLoading, toast]);
+
+  // Fetch lead stats
+  const { data: leadStats } = useQuery({
+    queryKey: ['/api/leads/stats'],
+    enabled: isAuthenticated && user?.role === 'agent',
+    retry: false,
+  });
+
+  // Fetch leads
+  const { data: leads = [], isLoading: leadsLoading } = useQuery({
+    queryKey: ['/api/leads'],
+    enabled: isAuthenticated && user?.role === 'agent',
+    retry: false,
+  });
+
+  // Filter leads based on search and status
+  const filteredLeads = leads.filter((lead: Lead) => {
+    const matchesSearch = !searchQuery || 
+      lead.ownerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      lead.ownerEmail?.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    const matchesStatus = statusFilter === 'all' || lead.status === statusFilter;
+    
+    return matchesSearch && matchesStatus;
+  });
+
+  const getStatusBadgeVariant = (status: string) => {
+    switch (status) {
+      case 'hot': return 'destructive';
+      case 'qualified': return 'default';
+      case 'under_contract': return 'secondary';
+      case 'closed': return 'secondary';
+      case 'dead': return 'outline';
+      default: return 'outline';
+    }
+  };
+
+  const getLeadTypeBadgeVariant = (type: string) => {
+    switch (type) {
+      case 'foreclosure': return 'destructive';
+      case 'probate': return 'default';
+      case 'homeowner_submission': return 'secondary';
+      default: return 'outline';
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || user.role !== 'agent') {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Card className="w-full max-w-md mx-4">
+          <CardContent className="pt-6 text-center">
+            <h1 className="text-2xl font-bold text-foreground mb-4">Access Denied</h1>
+            <p className="text-muted-foreground mb-4">
+              This dashboard is only available to real estate agents.
+            </p>
+            <Button onClick={() => window.location.href = '/'}>
+              Go to Homepage
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-muted/20">
+      {/* Dashboard Header */}
+      <div className="bg-card border-b border-border">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center py-4">
+            <div className="flex items-center space-x-4">
+              <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+                <span className="text-primary-foreground font-bold text-lg">D</span>
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-foreground">DealMate Dashboard</h1>
+                <p className="text-sm text-muted-foreground">Professional CRM & Lead Management</p>
+              </div>
+            </div>
+            
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2">
+                {user.profileImageUrl && (
+                  <img 
+                    src={user.profileImageUrl} 
+                    alt="User avatar" 
+                    className="w-8 h-8 rounded-full"
+                    data-testid="img-avatar"
+                  />
+                )}
+                <span className="text-sm font-medium text-foreground" data-testid="text-username">
+                  {user.firstName} {user.lastName}
+                </span>
+              </div>
+              
+              <Button 
+                variant="ghost" 
+                size="sm"
+                onClick={() => window.location.href = '/api/logout'}
+                data-testid="button-logout"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                </svg>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      {/* Dashboard Navigation */}
+      <div className="bg-card border-b border-border">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <nav className="flex space-x-8">
+            <button 
+              className={`py-4 px-2 border-b-2 font-medium text-sm ${
+                activeSection === 'leads' 
+                  ? 'border-primary text-primary' 
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+              onClick={() => setActiveSection('leads')}
+              data-testid="button-nav-leads"
+            >
+              Leads
+            </button>
+            <button 
+              className={`py-4 px-2 border-b-2 font-medium text-sm ${
+                activeSection === 'marketplace' 
+                  ? 'border-primary text-primary' 
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+              onClick={() => setActiveSection('marketplace')}
+              data-testid="button-nav-marketplace"
+            >
+              Marketplace
+            </button>
+            <button 
+              className={`py-4 px-2 border-b-2 font-medium text-sm ${
+                activeSection === 'buyers' 
+                  ? 'border-primary text-primary' 
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+              onClick={() => setActiveSection('buyers')}
+              data-testid="button-nav-buyers"
+            >
+              Buyers
+            </button>
+            <button 
+              className={`py-4 px-2 border-b-2 font-medium text-sm ${
+                activeSection === 'referrals' 
+                  ? 'border-primary text-primary' 
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+              onClick={() => setActiveSection('referrals')}
+              data-testid="button-nav-referrals"
+            >
+              Referrals
+            </button>
+          </nav>
+        </div>
+      </div>
+      
+      {/* Dashboard Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {activeSection === 'leads' && (
+          <div>
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-foreground">Lead Management</h2>
+              <Button data-testid="button-add-lead">
+                Add New Lead
+              </Button>
+            </div>
+            
+            {/* Stats Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+              <Card>
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Total Leads</p>
+                      <p className="text-3xl font-bold text-foreground" data-testid="stat-total-leads">
+                        {leadStats?.total || 0}
+                      </p>
+                    </div>
+                    <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
+                      <svg className="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-2">
+                    <span className="text-secondary text-sm">Active pipeline</span>
+                  </div>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Hot Leads</p>
+                      <p className="text-3xl font-bold text-foreground" data-testid="stat-hot-leads">
+                        {leadStats?.hot || 0}
+                      </p>
+                    </div>
+                    <div className="w-12 h-12 bg-accent/10 rounded-lg flex items-center justify-center">
+                      <svg className="w-6 h-6 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-2">
+                    <span className="text-accent text-sm">Requires attention</span>
+                  </div>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">Under Contract</p>
+                      <p className="text-3xl font-bold text-foreground" data-testid="stat-under-contract">
+                        {leadStats?.underContract || 0}
+                      </p>
+                    </div>
+                    <div className="w-12 h-12 bg-secondary/10 rounded-lg flex items-center justify-center">
+                      <svg className="w-6 h-6 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-2">
+                    <span className="text-secondary text-sm">Expected to close</span>
+                  </div>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-muted-foreground">This Month</p>
+                      <p className="text-3xl font-bold text-foreground" data-testid="stat-volume">
+                        {leadStats?.thisMonthVolume || "$0"}
+                      </p>
+                    </div>
+                    <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
+                      <svg className="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/>
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="mt-2">
+                    <span className="text-primary text-sm">Volume processed</span>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+            
+            {/* Leads Table */}
+            <Card>
+              <CardContent className="p-0">
+                <div className="px-6 py-4 border-b border-border">
+                  <div className="flex justify-between items-center">
+                    <h3 className="text-lg font-semibold text-foreground">Recent Leads</h3>
+                    <div className="flex items-center space-x-3">
+                      <Select value={statusFilter} onValueChange={setStatusFilter}>
+                        <SelectTrigger className="w-40" data-testid="select-status-filter">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Statuses</SelectItem>
+                          <SelectItem value="new">New</SelectItem>
+                          <SelectItem value="hot">Hot</SelectItem>
+                          <SelectItem value="contacted">Contacted</SelectItem>
+                          <SelectItem value="qualified">Qualified</SelectItem>
+                          <SelectItem value="under_contract">Under Contract</SelectItem>
+                          <SelectItem value="pending">Pending</SelectItem>
+                          <SelectItem value="closed">Closed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input 
+                        type="search" 
+                        placeholder="Search leads..." 
+                        className="w-60"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        data-testid="input-search-leads"
+                      />
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="overflow-x-auto">
+                  {leadsLoading ? (
+                    <div className="p-6 text-center">
+                      <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                      <p className="text-muted-foreground">Loading leads...</p>
+                    </div>
+                  ) : filteredLeads.length === 0 ? (
+                    <div className="p-6 text-center">
+                      <p className="text-muted-foreground">No leads found matching your criteria.</p>
+                    </div>
+                  ) : (
+                    <table className="w-full">
+                      <thead className="bg-muted/30">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Owner</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Contact</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Source</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-card divide-y divide-border">
+                        {filteredLeads.map((lead: Lead) => (
+                          <tr key={lead.id} className="hover:bg-muted/10" data-testid={`row-lead-${lead.id}`}>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm font-medium text-foreground">{lead.ownerName}</div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm text-foreground">{lead.ownerEmail}</div>
+                              {lead.ownerPhone && (
+                                <div className="text-sm text-muted-foreground">{lead.ownerPhone}</div>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <Badge variant={getLeadTypeBadgeVariant(lead.leadType)}>
+                                {lead.leadType.replace('_', ' ')}
+                              </Badge>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <Badge variant={getStatusBadgeVariant(lead.status)}>
+                                {lead.status.replace('_', ' ')}
+                              </Badge>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
+                              {lead.source?.replace('_', ' ') || 'Unknown'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                              <Button variant="ghost" size="sm" data-testid={`button-view-lead-${lead.id}`}>
+                                View
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {activeSection === 'marketplace' && (
+          <div>
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-foreground">Marketplace</h2>
+              <Button data-testid="button-create-listing">
+                Create Listing
+              </Button>
+            </div>
+            <Card>
+              <CardContent className="p-6 text-center">
+                <p className="text-muted-foreground">Marketplace functionality coming soon...</p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {activeSection === 'buyers' && (
+          <div>
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-foreground">Buyer Management</h2>
+              <Button data-testid="button-add-buyer">
+                Add Buyer
+              </Button>
+            </div>
+            <Card>
+              <CardContent className="p-6 text-center">
+                <p className="text-muted-foreground">Buyer management functionality coming soon...</p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {activeSection === 'referrals' && (
+          <div>
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-foreground">Referral Program</h2>
+              <Button data-testid="button-create-referral">
+                Create Referral
+              </Button>
+            </div>
+            <Card>
+              <CardContent className="p-6 text-center">
+                <p className="text-muted-foreground">Referral program functionality coming soon...</p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

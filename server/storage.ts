@@ -1,0 +1,249 @@
+import {
+  users,
+  properties,
+  leads,
+  marketplaceListings,
+  buyerProfiles,
+  referrals,
+  closingTrackers,
+  type User,
+  type UpsertUser,
+  type InsertProperty,
+  type Property,
+  type InsertLead,
+  type Lead,
+  type InsertMarketplaceListing,
+  type MarketplaceListing,
+  type InsertBuyerProfile,
+  type BuyerProfile,
+  type InsertReferral,
+  type Referral,
+  type InsertClosingTracker,
+  type ClosingTracker,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, count, sql } from "drizzle-orm";
+
+export interface IStorage {
+  // User operations
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  
+  // Property operations
+  createProperty(property: InsertProperty): Promise<Property>;
+  getProperty(id: string): Promise<Property | undefined>;
+  getUserProperties(userId: string): Promise<Property[]>;
+  
+  // Lead operations
+  createLead(lead: InsertLead): Promise<Lead>;
+  getLeads(filters?: { assignedAgentId?: string; status?: string }): Promise<Lead[]>;
+  getLead(id: string): Promise<Lead | undefined>;
+  updateLead(id: string, updates: Partial<InsertLead>): Promise<Lead | undefined>;
+  getLeadStats(agentId?: string): Promise<{
+    total: number;
+    hot: number;
+    underContract: number;
+    thisMonthVolume: string;
+  }>;
+  
+  // Marketplace operations
+  createMarketplaceListing(listing: InsertMarketplaceListing): Promise<MarketplaceListing>;
+  getMarketplaceListings(filters?: { isActive?: boolean }): Promise<MarketplaceListing[]>;
+  getMarketplaceListing(id: string): Promise<MarketplaceListing | undefined>;
+  
+  // Buyer profile operations
+  createBuyerProfile(profile: InsertBuyerProfile): Promise<BuyerProfile>;
+  getBuyerProfile(userId: string): Promise<BuyerProfile | undefined>;
+  
+  // Referral operations
+  createReferral(referral: InsertReferral): Promise<Referral>;
+  getUserReferrals(userId: string): Promise<Referral[]>;
+  
+  // Closing tracker operations
+  createClosingTracker(tracker: InsertClosingTracker): Promise<ClosingTracker>;
+  getClosingTracker(leadId: string): Promise<ClosingTracker | undefined>;
+  updateClosingTracker(leadId: string, updates: Partial<InsertClosingTracker>): Promise<ClosingTracker | undefined>;
+}
+
+export class DatabaseStorage implements IStorage {
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async createProperty(property: InsertProperty): Promise<Property> {
+    const [newProperty] = await db
+      .insert(properties)
+      .values(property)
+      .returning();
+    return newProperty;
+  }
+
+  async getProperty(id: string): Promise<Property | undefined> {
+    const [property] = await db.select().from(properties).where(eq(properties.id, id));
+    return property;
+  }
+
+  async getUserProperties(userId: string): Promise<Property[]> {
+    return await db.select().from(properties).where(eq(properties.ownerId, userId));
+  }
+
+  async createLead(lead: InsertLead): Promise<Lead> {
+    const [newLead] = await db
+      .insert(leads)
+      .values(lead)
+      .returning();
+    return newLead;
+  }
+
+  async getLeads(filters?: { assignedAgentId?: string; status?: string }): Promise<Lead[]> {
+    let query = db.select().from(leads);
+    
+    if (filters?.assignedAgentId) {
+      query = query.where(eq(leads.assignedAgentId, filters.assignedAgentId));
+    }
+    
+    if (filters?.status) {
+      query = query.where(eq(leads.status, filters.status));
+    }
+    
+    return await query.orderBy(desc(leads.createdAt));
+  }
+
+  async getLead(id: string): Promise<Lead | undefined> {
+    const [lead] = await db.select().from(leads).where(eq(leads.id, id));
+    return lead;
+  }
+
+  async updateLead(id: string, updates: Partial<InsertLead>): Promise<Lead | undefined> {
+    const [updatedLead] = await db
+      .update(leads)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(leads.id, id))
+      .returning();
+    return updatedLead;
+  }
+
+  async getLeadStats(agentId?: string): Promise<{
+    total: number;
+    hot: number;
+    underContract: number;
+    thisMonthVolume: string;
+  }> {
+    let baseQuery = db.select({ count: count() }).from(leads);
+    
+    if (agentId) {
+      baseQuery = baseQuery.where(eq(leads.assignedAgentId, agentId));
+    }
+
+    const [totalResult] = await baseQuery;
+    
+    let hotQuery = db.select({ count: count() }).from(leads).where(eq(leads.status, 'hot'));
+    if (agentId) {
+      hotQuery = hotQuery.where(eq(leads.assignedAgentId, agentId));
+    }
+    const [hotResult] = await hotQuery;
+
+    let contractQuery = db.select({ count: count() }).from(leads).where(eq(leads.status, 'under_contract'));
+    if (agentId) {
+      contractQuery = contractQuery.where(eq(leads.assignedAgentId, agentId));
+    }
+    const [contractResult] = await contractQuery;
+
+    return {
+      total: totalResult.count,
+      hot: hotResult.count,
+      underContract: contractResult.count,
+      thisMonthVolume: "$1.2M", // This would need actual calculation based on property values
+    };
+  }
+
+  async createMarketplaceListing(listing: InsertMarketplaceListing): Promise<MarketplaceListing> {
+    const [newListing] = await db
+      .insert(marketplaceListings)
+      .values(listing)
+      .returning();
+    return newListing;
+  }
+
+  async getMarketplaceListings(filters?: { isActive?: boolean }): Promise<MarketplaceListing[]> {
+    let query = db.select().from(marketplaceListings);
+    
+    if (filters?.isActive !== undefined) {
+      query = query.where(eq(marketplaceListings.isActive, filters.isActive));
+    }
+    
+    return await query.orderBy(desc(marketplaceListings.createdAt));
+  }
+
+  async getMarketplaceListing(id: string): Promise<MarketplaceListing | undefined> {
+    const [listing] = await db.select().from(marketplaceListings).where(eq(marketplaceListings.id, id));
+    return listing;
+  }
+
+  async createBuyerProfile(profile: InsertBuyerProfile): Promise<BuyerProfile> {
+    const [newProfile] = await db
+      .insert(buyerProfiles)
+      .values(profile)
+      .returning();
+    return newProfile;
+  }
+
+  async getBuyerProfile(userId: string): Promise<BuyerProfile | undefined> {
+    const [profile] = await db.select().from(buyerProfiles).where(eq(buyerProfiles.userId, userId));
+    return profile;
+  }
+
+  async createReferral(referral: InsertReferral): Promise<Referral> {
+    const [newReferral] = await db
+      .insert(referrals)
+      .values(referral)
+      .returning();
+    return newReferral;
+  }
+
+  async getUserReferrals(userId: string): Promise<Referral[]> {
+    return await db.select().from(referrals)
+      .where(eq(referrals.referrerId, userId))
+      .orderBy(desc(referrals.createdAt));
+  }
+
+  async createClosingTracker(tracker: InsertClosingTracker): Promise<ClosingTracker> {
+    const [newTracker] = await db
+      .insert(closingTrackers)
+      .values(tracker)
+      .returning();
+    return newTracker;
+  }
+
+  async getClosingTracker(leadId: string): Promise<ClosingTracker | undefined> {
+    const [tracker] = await db.select().from(closingTrackers).where(eq(closingTrackers.leadId, leadId));
+    return tracker;
+  }
+
+  async updateClosingTracker(leadId: string, updates: Partial<InsertClosingTracker>): Promise<ClosingTracker | undefined> {
+    const [updatedTracker] = await db
+      .update(closingTrackers)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(closingTrackers.leadId, leadId))
+      .returning();
+    return updatedTracker;
+  }
+}
+
+export const storage = new DatabaseStorage();
