@@ -68,7 +68,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
       
-      if (user?.role !== 'agent') {
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -85,7 +85,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
       
-      if (user?.role !== 'agent') {
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -102,7 +102,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
       
-      if (user?.role !== 'agent') {
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -128,7 +128,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
       
-      if (user?.role !== 'agent') {
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 

@@ -33,6 +33,9 @@ export default function Dashboard() {
     }
   }, [isAuthenticated, isLoading, toast]);
 
+  // Check if user is a professional (agent or wholesaler)
+  const isProfessional = (user as any)?.role === 'agent' || (user as any)?.role === 'wholesaler';
+
   // Fetch lead stats
   const { data: leadStats } = useQuery<{
     total: number;
@@ -41,14 +44,14 @@ export default function Dashboard() {
     thisMonthVolume: string;
   }>({
     queryKey: ['/api/leads/stats'],
-    enabled: isAuthenticated && (user as any)?.role === 'agent',
+    enabled: isAuthenticated && isProfessional,
     retry: false,
   });
 
   // Fetch leads
   const { data: leads = [], isLoading: leadsLoading } = useQuery<Lead[]>({
     queryKey: ['/api/leads'],
-    enabled: isAuthenticated && (user as any)?.role === 'agent',
+    enabled: isAuthenticated && isProfessional,
     retry: false,
   });
 
@@ -94,14 +97,14 @@ export default function Dashboard() {
     );
   }
 
-  if (!user || (user as any)?.role !== 'agent') {
+  if (!user || !isProfessional) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Card className="w-full max-w-md mx-4">
           <CardContent className="pt-6 text-center">
             <h1 className="text-2xl font-bold text-foreground mb-4">Access Denied</h1>
             <p className="text-muted-foreground mb-4">
-              This dashboard is only available to real estate agents.
+              This dashboard is only available to real estate professionals (agents and wholesalers).
             </p>
             <Button onClick={() => window.location.href = '/'}>
               Go to Homepage
@@ -124,7 +127,7 @@ export default function Dashboard() {
               </div>
               <div>
                 <h1 className="text-xl font-bold text-foreground">DealMate Dashboard</h1>
-                <p className="text-sm text-muted-foreground">Professional CRM & Lead Management</p>
+                <p className="text-sm text-muted-foreground">Professional CRM & Lead Management - {(user as any)?.role === 'agent' ? 'Agent' : 'Wholesaler'}</p>
               </div>
             </div>
             

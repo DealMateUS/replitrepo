@@ -2,7 +2,7 @@
 
 ## Overview
 
-DealMate is a comprehensive real estate platform that connects homeowners looking to sell properties with real estate agents and buyers. The application features a dual-sided marketplace where homeowners can submit property information, agents can manage leads and track deals, and buyers can browse available properties. Built with a modern full-stack architecture, it provides seamless property submission workflows, lead management capabilities, and marketplace functionality for the real estate industry.
+DealMate is a comprehensive real estate platform that connects homeowners looking to sell properties with real estate professionals and buyers. The application features a dual-sided marketplace where homeowners can submit property information, professionals (agents and wholesalers) can manage leads and track deals, and buyers can browse available properties. Built with a modern full-stack architecture, it provides seamless property submission workflows, lead management capabilities, and marketplace functionality for the real estate industry.
 
 ## User Preferences
 
@@ -30,7 +30,7 @@ Preferred communication style: Simple, everyday language.
 ### Authentication & Authorization
 - **Provider**: Replit Auth using OpenID Connect (OIDC) for secure authentication
 - **Session Storage**: PostgreSQL-backed sessions with configurable TTL
-- **Role-based Access**: Support for homeowner, agent, and buyer roles with appropriate permissions
+- **Role-based Access**: Support for homeowner, agent, wholesaler, and buyer roles with appropriate permissions
 - **Security**: HTTP-only cookies, CSRF protection, and secure session configuration
 
 ### Database Design
@@ -39,7 +39,7 @@ Preferred communication style: Simple, everyday language.
 - **Core Entities**: 
   - Users with role-based access control
   - Properties with detailed location and condition information
-  - Leads with status tracking and agent assignment
+  - Leads with status tracking and professional assignment
   - Marketplace listings for buyer browsing
   - Buyer profiles for matching and preferences
   - Referral tracking and closing management
