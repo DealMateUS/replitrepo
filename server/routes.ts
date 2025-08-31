@@ -150,7 +150,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Marketplace routes
   app.get('/api/marketplace', async (req, res) => {
     try {
-      const listings = await storage.getMarketplaceListings({ isActive: true });
+      const listings = await storage.getMarketplaceListings('approved');
       res.json(listings);
     } catch (error) {
       console.error("Error fetching marketplace listings:", error);
