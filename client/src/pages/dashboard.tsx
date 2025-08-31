@@ -5,6 +5,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -17,6 +20,7 @@ export default function Dashboard() {
   const [activeSection, setActiveSection] = useState('leads');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [showAddLeadDialog, setShowAddLeadDialog] = useState(false);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -53,6 +57,42 @@ export default function Dashboard() {
     queryKey: ['/api/leads'],
     enabled: isAuthenticated && isProfessional,
     retry: false,
+  });
+
+  // Create lead mutation
+  const createLeadMutation = useMutation({
+    mutationFn: async (leadData: {
+      ownerName: string;
+      ownerPhone?: string;
+      ownerEmail?: string;
+      leadType: string;
+      source: string;
+      address?: string;
+      city?: string;
+      state?: string;
+      zipCode?: string;
+      propertyType?: string;
+      condition?: string;
+      notes?: string;
+    }) => {
+      return apiRequest('/api/leads', 'POST', leadData);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Lead Created",
+        description: "New lead has been added to your pipeline.",
+      });
+      setShowAddLeadDialog(false);
+      queryClient.invalidateQueries({ queryKey: ['/api/leads'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/leads/stats'] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to create lead. Please try again.",
+        variant: "destructive",
+      });
+    },
   });
 
   // Filter leads based on search and status
@@ -219,9 +259,211 @@ export default function Dashboard() {
           <div>
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-2xl font-bold text-foreground">Lead Management</h2>
-              <Button data-testid="button-add-lead">
-                Add New Lead
-              </Button>
+              <Dialog open={showAddLeadDialog} onOpenChange={setShowAddLeadDialog}>
+                <DialogTrigger asChild>
+                  <Button data-testid="button-add-lead">
+                    Add New Lead
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-2xl">
+                  <DialogHeader>
+                    <DialogTitle>Add New Lead</DialogTitle>
+                  </DialogHeader>
+                  <form onSubmit={(e) => {
+                    e.preventDefault();
+                    const formData = new FormData(e.currentTarget);
+                    
+                    const leadData = {
+                      ownerName: formData.get('ownerName') as string,
+                      ownerPhone: formData.get('ownerPhone') as string || undefined,
+                      ownerEmail: formData.get('ownerEmail') as string || undefined,
+                      leadType: formData.get('leadType') as string,
+                      source: formData.get('source') as string,
+                      address: formData.get('address') as string || undefined,
+                      city: formData.get('city') as string || undefined,
+                      state: formData.get('state') as string || undefined,
+                      zipCode: formData.get('zipCode') as string || undefined,
+                      propertyType: formData.get('propertyType') as string || undefined,
+                      condition: formData.get('condition') as string || undefined,
+                      notes: formData.get('notes') as string || undefined,
+                    };
+
+                    createLeadMutation.mutate(leadData);
+                  }} className="space-y-4">
+                    
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="ownerName">Owner Name *</Label>
+                        <Input 
+                          id="ownerName" 
+                          name="ownerName" 
+                          placeholder="John Doe" 
+                          required 
+                          data-testid="input-owner-name"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="ownerPhone">Phone</Label>
+                        <Input 
+                          id="ownerPhone" 
+                          name="ownerPhone" 
+                          placeholder="(555) 123-4567" 
+                          data-testid="input-owner-phone"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="ownerEmail">Email</Label>
+                      <Input 
+                        id="ownerEmail" 
+                        name="ownerEmail" 
+                        type="email"
+                        placeholder="john@example.com" 
+                        data-testid="input-owner-email"
+                      />
+                    </div>
+                    
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="leadType">Lead Type *</Label>
+                        <Select name="leadType" required>
+                          <SelectTrigger data-testid="select-lead-type">
+                            <SelectValue placeholder="Select lead type" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="foreclosure">Foreclosure</SelectItem>
+                            <SelectItem value="referral">Referral</SelectItem>
+                            <SelectItem value="back_taxes">Back Taxes</SelectItem>
+                            <SelectItem value="probate">Probate</SelectItem>
+                            <SelectItem value="vacant_land">Vacant Land</SelectItem>
+                            <SelectItem value="tired_landlord">Tired Landlord</SelectItem>
+                            <SelectItem value="homeowner_submission">Homeowner Submission</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="source">Source *</Label>
+                        <Select name="source" required>
+                          <SelectTrigger data-testid="select-source">
+                            <SelectValue placeholder="Select source" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="website_form">Website Form</SelectItem>
+                            <SelectItem value="referral">Referral</SelectItem>
+                            <SelectItem value="skip_trace">Skip Trace</SelectItem>
+                            <SelectItem value="manual">Manual Entry</SelectItem>
+                            <SelectItem value="cold_call">Cold Call</SelectItem>
+                            <SelectItem value="direct_mail">Direct Mail</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="address">Property Address</Label>
+                      <Input 
+                        id="address" 
+                        name="address" 
+                        placeholder="123 Main Street" 
+                        data-testid="input-address"
+                      />
+                    </div>
+                    
+                    <div className="grid grid-cols-3 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="city">City</Label>
+                        <Input 
+                          id="city" 
+                          name="city" 
+                          placeholder="Austin" 
+                          data-testid="input-city"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="state">State</Label>
+                        <Input 
+                          id="state" 
+                          name="state" 
+                          placeholder="TX" 
+                          data-testid="input-state"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="zipCode">Zip Code</Label>
+                        <Input 
+                          id="zipCode" 
+                          name="zipCode" 
+                          placeholder="78701" 
+                          data-testid="input-zip-code"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="propertyType">Property Type</Label>
+                        <Select name="propertyType">
+                          <SelectTrigger data-testid="select-property-type">
+                            <SelectValue placeholder="Select type" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="single_family">Single Family</SelectItem>
+                            <SelectItem value="townhouse">Townhouse</SelectItem>
+                            <SelectItem value="condo">Condo</SelectItem>
+                            <SelectItem value="multi_family">Multi Family</SelectItem>
+                            <SelectItem value="vacant_land">Vacant Land</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="condition">Condition</Label>
+                        <Select name="condition">
+                          <SelectTrigger data-testid="select-condition">
+                            <SelectValue placeholder="Select condition" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="excellent">Excellent</SelectItem>
+                            <SelectItem value="good">Good</SelectItem>
+                            <SelectItem value="fair">Fair</SelectItem>
+                            <SelectItem value="poor">Poor</SelectItem>
+                            <SelectItem value="needs_rehab">Needs Rehab</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <Label htmlFor="notes">Notes</Label>
+                      <Textarea 
+                        id="notes" 
+                        name="notes" 
+                        placeholder="Additional notes about the lead..."
+                        rows={3}
+                        data-testid="textarea-notes"
+                      />
+                    </div>
+                    
+                    <div className="flex justify-end gap-2 pt-4">
+                      <Button 
+                        type="button" 
+                        variant="outline" 
+                        onClick={() => setShowAddLeadDialog(false)}
+                        data-testid="button-cancel-lead"
+                      >
+                        Cancel
+                      </Button>
+                      <Button 
+                        type="submit" 
+                        disabled={createLeadMutation.isPending}
+                        data-testid="button-submit-lead"
+                      >
+                        {createLeadMutation.isPending ? 'Creating...' : 'Create Lead'}
+                      </Button>
+                    </div>
+                  </form>
+                </DialogContent>
+              </Dialog>
             </div>
             
             {/* Stats Cards */}
