@@ -9,15 +9,21 @@ import Dashboard from "@/pages/dashboard";
 import NotFound from "@/pages/not-found";
 
 function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  // Check if user is a professional (agent or wholesaler)
+  const isProfessional = (user as any)?.role === 'agent' || (user as any)?.role === 'wholesaler';
 
   return (
     <Switch>
-      {isLoading || !isAuthenticated ? (
+      {isLoading ? (
         <Route path="/" component={Landing} />
       ) : (
         <>
-          <Route path="/" component={Dashboard} />
+          {/* Show dashboard for professionals, landing for everyone else */}
+          <Route path="/" component={isProfessional ? Dashboard : Landing} />
+          {/* Allow direct dashboard access for professionals */}
+          <Route path="/dashboard" component={Dashboard} />
         </>
       )}
       <Route component={NotFound} />
