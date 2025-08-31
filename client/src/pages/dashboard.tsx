@@ -87,9 +87,10 @@ export default function Dashboard() {
       queryClient.invalidateQueries({ queryKey: ['/api/leads/stats'] });
     },
     onError: (error) => {
+      console.error('Lead creation error:', error);
       toast({
         title: "Error",
-        description: "Failed to create lead. Please try again.",
+        description: error.message || "Failed to create lead. Please try again.",
         variant: "destructive",
       });
     },
@@ -279,13 +280,15 @@ export default function Dashboard() {
                       ownerEmail: formData.get('ownerEmail') as string || undefined,
                       leadType: formData.get('leadType') as string,
                       source: formData.get('source') as string,
-                      address: formData.get('address') as string || undefined,
-                      city: formData.get('city') as string || undefined,
-                      state: formData.get('state') as string || undefined,
-                      zipCode: formData.get('zipCode') as string || undefined,
-                      propertyType: formData.get('propertyType') as string || undefined,
-                      condition: formData.get('condition') as string || undefined,
-                      notes: formData.get('notes') as string || undefined,
+                      notes: [
+                        formData.get('notes') as string || '',
+                        formData.get('address') ? `Address: ${formData.get('address')}` : '',
+                        formData.get('city') ? `City: ${formData.get('city')}` : '',
+                        formData.get('state') ? `State: ${formData.get('state')}` : '',
+                        formData.get('zipCode') ? `Zip: ${formData.get('zipCode')}` : '',
+                        formData.get('propertyType') ? `Property Type: ${formData.get('propertyType')}` : '',
+                        formData.get('condition') ? `Condition: ${formData.get('condition')}` : '',
+                      ].filter(Boolean).join('\n') || undefined,
                     };
 
                     createLeadMutation.mutate(leadData);

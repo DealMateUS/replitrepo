@@ -176,7 +176,6 @@ export const insertClosingTrackerSchema = createInsertSchema(closingTrackers).om
 // Types
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
-export type MarketplaceListing = typeof marketplaceListings.$inferSelect;
 export type InsertProperty = z.infer<typeof insertPropertySchema>;
 export type Property = typeof properties.$inferSelect;
 export type InsertLead = z.infer<typeof insertLeadSchema>;
