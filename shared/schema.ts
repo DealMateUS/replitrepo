@@ -31,7 +31,7 @@ export const users = pgTable("users", {
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
-  role: varchar("role").notNull().default('homeowner'), // 'homeowner', 'agent', 'buyer', 'wholesaler'
+  role: varchar("role").notNull().default('homeowner'), // 'homeowner', 'agent', 'buyer', 'wholesaler', 'team'
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -83,6 +83,10 @@ export const marketplaceListings = pgTable("marketplace_listings", {
   askingPrice: decimal("asking_price", { precision: 12, scale: 2 }).notNull(),
   isPremium: boolean("is_premium").default(false),
   isActive: boolean("is_active").default(true),
+  approvalStatus: varchar("approval_status").notNull().default('pending'), // 'pending', 'approved', 'rejected'
+  approvedBy: varchar("approved_by").references(() => users.id),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -172,6 +176,7 @@ export const insertClosingTrackerSchema = createInsertSchema(closingTrackers).om
 // Types
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
+export type MarketplaceListing = typeof marketplaceListings.$inferSelect;
 export type InsertProperty = z.infer<typeof insertPropertySchema>;
 export type Property = typeof properties.$inferSelect;
 export type InsertLead = z.infer<typeof insertLeadSchema>;

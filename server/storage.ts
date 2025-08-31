@@ -48,8 +48,18 @@ export interface IStorage {
   
   // Marketplace operations
   createMarketplaceListing(listing: InsertMarketplaceListing): Promise<MarketplaceListing>;
-  getMarketplaceListings(filters?: { isActive?: boolean }): Promise<MarketplaceListing[]>;
+  getMarketplaceListings(status?: string): Promise<MarketplaceListing[]>;
   getMarketplaceListing(id: string): Promise<MarketplaceListing | undefined>;
+  approveMarketplaceListing(id: string, approvedBy: string): Promise<void>;
+  rejectMarketplaceListing(id: string, rejectedBy: string, reason: string): Promise<void>;
+  getMarketplaceAnalytics(): Promise<{
+    totalListings: number;
+    pendingApproval: number;
+    approvedThisMonth: number;
+    rejectedThisMonth: number;
+    totalRevenue: string;
+    averagePrice: string;
+  }>;
   
   // Buyer profile operations
   createBuyerProfile(profile: InsertBuyerProfile): Promise<BuyerProfile>;
@@ -185,12 +195,104 @@ export class DatabaseStorage implements IStorage {
     return newListing;
   }
 
-  async getMarketplaceListings(filters?: { isActive?: boolean }): Promise<MarketplaceListing[]> {
-    const query = filters?.isActive !== undefined
-      ? db.select().from(marketplaceListings).where(eq(marketplaceListings.isActive, filters.isActive))
+  async getMarketplaceListings(status?: string): Promise<MarketplaceListing[]> {
+    let conditions = [];
+    
+    if (status) {
+      conditions.push(eq(marketplaceListings.approvalStatus, status));
+    }
+    
+    // Only show active listings
+    conditions.push(eq(marketplaceListings.isActive, true));
+    
+    const query = conditions.length > 0 
+      ? db.select().from(marketplaceListings).where(and(...conditions))
       : db.select().from(marketplaceListings);
     
     return await query.orderBy(desc(marketplaceListings.createdAt));
+  }
+
+  async approveMarketplaceListing(id: string, approvedBy: string): Promise<void> {
+    await db
+      .update(marketplaceListings)
+      .set({
+        approvalStatus: 'approved',
+        approvedBy: approvedBy,
+        approvedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(marketplaceListings.id, id));
+  }
+
+  async rejectMarketplaceListing(id: string, rejectedBy: string, reason: string): Promise<void> {
+    await db
+      .update(marketplaceListings)
+      .set({
+        approvalStatus: 'rejected',
+        approvedBy: rejectedBy,
+        approvedAt: new Date(),
+        rejectionReason: reason,
+        updatedAt: new Date(),
+      })
+      .where(eq(marketplaceListings.id, id));
+  }
+
+  async getMarketplaceAnalytics(): Promise<{
+    totalListings: number;
+    pendingApproval: number;
+    approvedThisMonth: number;
+    rejectedThisMonth: number;
+    totalRevenue: string;
+    averagePrice: string;
+  }> {
+    // Total listings
+    const [totalResult] = await db.select({ count: count() }).from(marketplaceListings);
+    
+    // Pending approval
+    const [pendingResult] = await db
+      .select({ count: count() })
+      .from(marketplaceListings)
+      .where(eq(marketplaceListings.approvalStatus, 'pending'));
+    
+    // This month's approved
+    const thisMonthStart = new Date();
+    thisMonthStart.setDate(1);
+    thisMonthStart.setHours(0, 0, 0, 0);
+    
+    const [approvedResult] = await db
+      .select({ count: count() })
+      .from(marketplaceListings)
+      .where(and(
+        eq(marketplaceListings.approvalStatus, 'approved'),
+        sql`${marketplaceListings.approvedAt} >= ${thisMonthStart}`
+      ));
+    
+    // This month's rejected
+    const [rejectedResult] = await db
+      .select({ count: count() })
+      .from(marketplaceListings)
+      .where(and(
+        eq(marketplaceListings.approvalStatus, 'rejected'),
+        sql`${marketplaceListings.approvedAt} >= ${thisMonthStart}`
+      ));
+
+    // Average price of approved listings
+    const [avgPriceResult] = await db
+      .select({ avg: sql<string>`AVG(${marketplaceListings.askingPrice})` })
+      .from(marketplaceListings)
+      .where(eq(marketplaceListings.approvalStatus, 'approved'));
+
+    const averagePrice = avgPriceResult.avg ? `$${Number(avgPriceResult.avg).toLocaleString()}` : '$0';
+    const totalRevenue = `$${(Number(avgPriceResult.avg || 0) * approvedResult.count).toLocaleString()}`;
+
+    return {
+      totalListings: totalResult.count,
+      pendingApproval: pendingResult.count,
+      approvedThisMonth: approvedResult.count,
+      rejectedThisMonth: rejectedResult.count,
+      totalRevenue,
+      averagePrice,
+    };
   }
 
   async getMarketplaceListing(id: string): Promise<MarketplaceListing | undefined> {

@@ -210,6 +210,132 @@ export async function registerRoutes(app: Express): Promise<Server> {
     ]);
   });
 
+  // Marketplace routes
+  // Get marketplace listings (public - only approved listings)
+  app.get('/api/marketplace', async (req, res) => {
+    try {
+      const listings = await storage.getMarketplaceListings('approved');
+      res.json(listings);
+    } catch (error) {
+      console.error("Error fetching marketplace listings:", error);
+      res.status(500).json({ message: "Failed to fetch listings" });
+    }
+  });
+
+  // Post new deal to marketplace (professionals only)
+  app.post('/api/marketplace', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
+        return res.status(403).json({ message: "Only professionals can post deals" });
+      }
+
+      // Create property first
+      const property = await storage.createProperty({
+        address: req.body.address,
+        city: req.body.city,
+        state: req.body.state,
+        zipCode: req.body.zipCode,
+        propertyType: req.body.propertyType,
+        condition: 'good', // Default for marketplace listings
+        ownerId: userId,
+      });
+
+      // Create marketplace listing
+      const listing = await storage.createMarketplaceListing({
+        propertyId: property.id,
+        sellerId: userId,
+        title: req.body.title,
+        description: req.body.description,
+        askingPrice: req.body.askingPrice.toString(),
+        approvalStatus: 'pending',
+      });
+
+      res.status(201).json({ 
+        message: "Deal submitted for approval",
+        listingId: listing.id 
+      });
+    } catch (error) {
+      console.error("Error creating marketplace listing:", error);
+      res.status(500).json({ message: "Failed to create listing" });
+    }
+  });
+
+  // Team routes (team members only)
+  // Get pending listings for approval
+  app.get('/api/team/pending-listings', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (user?.role !== 'team') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const listings = await storage.getMarketplaceListings('pending');
+      res.json(listings);
+    } catch (error) {
+      console.error("Error fetching pending listings:", error);
+      res.status(500).json({ message: "Failed to fetch pending listings" });
+    }
+  });
+
+  // Get marketplace analytics
+  app.get('/api/team/analytics', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (user?.role !== 'team') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const analytics = await storage.getMarketplaceAnalytics();
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching analytics:", error);
+      res.status(500).json({ message: "Failed to fetch analytics" });
+    }
+  });
+
+  // Approve listing
+  app.post('/api/team/listings/:listingId/approve', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (user?.role !== 'team') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      await storage.approveMarketplaceListing(req.params.listingId, userId);
+      res.json({ message: "Listing approved" });
+    } catch (error) {
+      console.error("Error approving listing:", error);
+      res.status(500).json({ message: "Failed to approve listing" });
+    }
+  });
+
+  // Reject listing
+  app.post('/api/team/listings/:listingId/reject', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (user?.role !== 'team') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      await storage.rejectMarketplaceListing(req.params.listingId, userId, req.body.reason);
+      res.json({ message: "Listing rejected" });
+    } catch (error) {
+      console.error("Error rejecting listing:", error);
+      res.status(500).json({ message: "Failed to reject listing" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
