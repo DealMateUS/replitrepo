@@ -41,9 +41,22 @@ export class SheriffSaleScraper {
     try {
       console.log('🔍 Checking for new sheriff sale listings...');
       
+      // Use system chromium instead of bundled Chrome
       browser = await puppeteer.launch({
         headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox']
+        executablePath: '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium',
+        args: [
+          '--no-sandbox', 
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-gpu',
+          '--disable-extensions',
+          '--no-first-run',
+          '--disable-default-apps',
+          '--disable-background-timer-throttling',
+          '--disable-backgrounding-occluded-windows',
+          '--disable-renderer-backgrounding'
+        ]
       });
 
       const page = await browser.newPage();
@@ -60,14 +73,36 @@ export class SheriffSaleScraper {
       
       console.log(`📋 Found ${links.length} PDF links on page`);
       
-      // Find the most recent sale list PDF - look for keywords in text or URL
-      const saleListPdf = links.find(link => 
-        link.text.toLowerCase().includes('sale') ||
-        link.text.toLowerCase().includes('listing') ||
-        link.href.toLowerCase().includes('sale-list') ||
-        link.href.toLowerCase().includes('september') || // Current month pattern
-        link.href.toLowerCase().includes('october')     // Next month pattern
+      // Find the actual sale listings PDF (not court orders)
+      // Priority order: 1) Sale-List PDFs, 2) Monthly sale PDFs, 3) Any sale PDF
+      let saleListPdf = links.find(link => 
+        link.href.toLowerCase().includes('sale-list') && !link.href.toLowerCase().includes('court')
       );
+      
+      if (!saleListPdf) {
+        // Look for monthly sale PDFs
+        const currentDate = new Date();
+        const months = ['january', 'february', 'march', 'april', 'may', 'june',
+                       'july', 'august', 'september', 'october', 'november', 'december'];
+        const currentMonth = months[currentDate.getMonth()];
+        const nextMonth = months[(currentDate.getMonth() + 1) % 12];
+        
+        saleListPdf = links.find(link => 
+          (link.href.toLowerCase().includes(currentMonth) || 
+           link.href.toLowerCase().includes(nextMonth)) && 
+          (link.href.toLowerCase().includes('sale') || link.text.toLowerCase().includes('sale')) &&
+          !link.href.toLowerCase().includes('court')
+        );
+      }
+      
+      if (!saleListPdf) {
+        // Fallback: any sale PDF that's not a court order
+        saleListPdf = links.find(link => 
+          (link.text.toLowerCase().includes('sale') || link.href.toLowerCase().includes('sale')) &&
+          !link.href.toLowerCase().includes('court') &&
+          !link.href.toLowerCase().includes('order')
+        );
+      }
 
       const pdfLink = saleListPdf?.href;
 
