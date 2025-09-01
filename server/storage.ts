@@ -73,6 +73,19 @@ export interface IStorage {
   createClosingTracker(tracker: InsertClosingTracker): Promise<ClosingTracker>;
   getClosingTracker(leadId: string): Promise<ClosingTracker | undefined>;
   updateClosingTracker(leadId: string, updates: Partial<InsertClosingTracker>): Promise<ClosingTracker | undefined>;
+  
+  // Import operations
+  batchImportLeads(leadsData: Array<{
+    firstName: string;
+    lastName: string;
+    address: string;
+    city: string;
+    state: string;
+    zipCode: string;
+    liens?: string;
+    attorney?: string;
+    notes?: string;
+  }>, importedBy: string): Promise<{ created: number; errors: Array<{ index: number; error: string }> }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -347,6 +360,72 @@ export class DatabaseStorage implements IStorage {
       .where(eq(closingTrackers.leadId, leadId))
       .returning();
     return updatedTracker;
+  }
+
+  async batchImportLeads(leadsData: Array<{
+    firstName: string;
+    lastName: string;
+    address: string;
+    city: string;
+    state: string;
+    zipCode: string;
+    liens?: string;
+    attorney?: string;
+    notes?: string;
+  }>, importedBy: string): Promise<{ created: number; errors: Array<{ index: number; error: string }> }> {
+    let created = 0;
+    const errors: Array<{ index: number; error: string }> = [];
+
+    for (let i = 0; i < leadsData.length; i++) {
+      try {
+        const leadData = leadsData[i];
+        
+        // Create property first
+        const property = await this.createProperty({
+          address: leadData.address,
+          city: leadData.city,
+          state: leadData.state,
+          zipCode: leadData.zipCode,
+          propertyType: 'single_family', // Default for sheriff sale properties
+          condition: 'needs_work', // Sheriff sale properties typically need work
+          ownerId: importedBy,
+        });
+
+        // Compile notes with liens and attorney info
+        let notes = leadData.notes || '';
+        if (leadData.liens) {
+          notes += `\n\nLiens: ${leadData.liens}`;
+        }
+        if (leadData.attorney) {
+          notes += `\n\nAttorney: ${leadData.attorney}`;
+        }
+
+        // Create lead
+        await this.createLead({
+          propertyId: property.id,
+          ownerName: `${leadData.firstName} ${leadData.lastName}`.trim(),
+          leadType: 'foreclosure', // Sheriff sale leads are foreclosure type
+          status: 'new',
+          source: 'sheriff_sale',
+          notes: notes.trim(),
+          assignedAgentId: importedBy,
+          skipTraced: false,
+          compsRan: false,
+          buyerSourced: false,
+          buyerMarketing: false,
+        });
+
+        created++;
+      } catch (error) {
+        console.error(`Error importing lead ${i}:`, error);
+        errors.push({
+          index: i,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        });
+      }
+    }
+
+    return { created, errors };
   }
 }
 

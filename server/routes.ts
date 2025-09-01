@@ -147,6 +147,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Import leads from sheriff sale data
+  app.post('/api/leads/import', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { leads: leadsData } = req.body;
+      
+      if (!Array.isArray(leadsData) || leadsData.length === 0) {
+        return res.status(400).json({ message: "Invalid leads data - must be a non-empty array" });
+      }
+
+      // Validate required fields for each lead
+      for (let i = 0; i < leadsData.length; i++) {
+        const lead = leadsData[i];
+        if (!lead.firstName || !lead.lastName || !lead.address || !lead.city || !lead.state || !lead.zipCode) {
+          return res.status(400).json({ 
+            message: `Invalid lead data at index ${i} - missing required fields: firstName, lastName, address, city, state, zipCode` 
+          });
+        }
+      }
+
+      const result = await storage.batchImportLeads(leadsData, userId);
+      
+      res.status(201).json({
+        message: `Import completed: ${result.created} leads created`,
+        created: result.created,
+        errors: result.errors
+      });
+    } catch (error) {
+      console.error("Error importing leads:", error);
+      res.status(500).json({ message: "Failed to import leads" });
+    }
+  });
+
   // Marketplace routes
   app.get('/api/marketplace', async (req, res) => {
     try {

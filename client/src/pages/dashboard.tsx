@@ -22,6 +22,8 @@ export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [showAddLeadDialog, setShowAddLeadDialog] = useState(false);
   const [showCreateListingDialog, setShowCreateListingDialog] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importData, setImportData] = useState('');
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -98,6 +100,41 @@ export default function Dashboard() {
       toast({
         title: "Error",
         description: error.message || "Failed to create lead. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Import leads mutation
+  const importLeadsMutation = useMutation({
+    mutationFn: async (leadsData: Array<{
+      firstName: string;
+      lastName: string;
+      address: string;
+      city: string;
+      state: string;
+      zipCode: string;
+      liens?: string;
+      attorney?: string;
+      notes?: string;
+    }>) => {
+      return apiRequest('POST', '/api/leads/import', { leads: leadsData });
+    },
+    onSuccess: async (response) => {
+      const data = await response.json();
+      toast({
+        title: "Import Successful",
+        description: `${data.created} leads imported successfully from sheriff sale data.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/leads'] });
+      setShowImportModal(false);
+      setImportData('');
+    },
+    onError: (error) => {
+      console.error("Import error:", error);
+      toast({
+        title: "Import Failed",
+        description: error.message,
         variant: "destructive",
       });
     },
