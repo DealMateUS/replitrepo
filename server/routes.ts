@@ -125,6 +125,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update lead status
+  app.patch('/api/leads/:id/status', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const leadId = req.params.id;
+      const { status } = req.body;
+      
+      if (!status) {
+        return res.status(400).json({ message: "Status is required" });
+      }
+
+      const validStatuses = ['new', 'hot', 'contacted', 'qualified', 'under_contract', 'pending', 'closed', 'dead'];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid status value" });
+      }
+
+      const updatedLead = await storage.updateLead(leadId, { status });
+      res.json(updatedLead);
+    } catch (error) {
+      console.error("Error updating lead status:", error);
+      res.status(500).json({ message: "Failed to update lead status" });
+    }
+  });
+
   app.patch('/api/leads/:id', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
@@ -135,17 +165,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const leadId = req.params.id;
-      const lead = await storage.getLead(leadId);
-      
-      if (!lead || lead.assignedAgentId !== userId) {
-        return res.status(404).json({ message: "Lead not found" });
-      }
-
       const updatedLead = await storage.updateLead(leadId, req.body);
       res.json(updatedLead);
     } catch (error) {
       console.error("Error updating lead:", error);
       res.status(500).json({ message: "Failed to update lead" });
+    }
+  });
+
+  // Update lead status specifically
+  app.patch('/api/leads/:id/status', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const leadId = req.params.id;
+      const { status } = req.body;
+      
+      if (!status) {
+        return res.status(400).json({ message: "Status is required" });
+      }
+
+      const validStatuses = ['new', 'contacted', 'hot', 'qualified', 'under_contract', 'pending', 'closed', 'dead'];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid status value" });
+      }
+
+      const lead = await storage.getLead(leadId);
+      if (!lead) {
+        return res.status(404).json({ message: "Lead not found" });
+      }
+
+      const updatedLead = await storage.updateLead(leadId, { status });
+      res.json(updatedLead);
+    } catch (error) {
+      console.error("Error updating lead status:", error);
+      res.status(500).json({ message: "Failed to update lead status" });
     }
   });
 

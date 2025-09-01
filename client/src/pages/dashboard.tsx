@@ -24,6 +24,9 @@ export default function Dashboard() {
   const [showCreateListingDialog, setShowCreateListingDialog] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importData, setImportData] = useState('');
+  const [showLeadDetailDialog, setShowLeadDetailDialog] = useState(false);
+  const [showAddNoteDialog, setShowAddNoteDialog] = useState(false);
+  const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -742,17 +745,101 @@ export default function Dashboard() {
                               </Badge>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <Badge variant={getStatusBadgeVariant(lead.status)}>
-                                {lead.status.replace('_', ' ')}
-                              </Badge>
+                              <Select 
+                                value={lead.status} 
+                                onValueChange={async (newStatus) => {
+                                  try {
+                                    await fetch(`/api/leads/${lead.id}/status`, {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      credentials: 'include',
+                                      body: JSON.stringify({ status: newStatus })
+                                    });
+                                    
+                                    toast({
+                                      title: "Status Updated",
+                                      description: `Lead status changed to ${newStatus.replace('_', ' ')}`
+                                    });
+                                    
+                                    // Refresh the leads
+                                    queryClient.invalidateQueries({ queryKey: ['/api/leads'] });
+                                  } catch (error) {
+                                    toast({
+                                      title: "Error",
+                                      description: "Failed to update status",
+                                      variant: "destructive"
+                                    });
+                                  }
+                                }}
+                              >
+                                <SelectTrigger className="w-32 h-8">
+                                  <Badge variant={getStatusBadgeVariant(lead.status)} className="text-xs">
+                                    {lead.status.replace('_', ' ')}
+                                  </Badge>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="new">New</SelectItem>
+                                  <SelectItem value="contacted">Contacted</SelectItem>
+                                  <SelectItem value="hot">Hot</SelectItem>
+                                  <SelectItem value="qualified">Qualified</SelectItem>
+                                  <SelectItem value="under_contract">Under Contract</SelectItem>
+                                  <SelectItem value="pending">Pending</SelectItem>
+                                  <SelectItem value="closed">Closed</SelectItem>
+                                  <SelectItem value="dead">Dead</SelectItem>
+                                </SelectContent>
+                              </Select>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
                               {lead.source?.replace('_', ' ') || 'Unknown'}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                              <Button variant="ghost" size="sm" data-testid={`button-view-lead-${lead.id}`}>
-                                View
-                              </Button>
+                              <div className="flex items-center space-x-2">
+                                {lead.ownerPhone && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => window.open(`tel:${lead.ownerPhone}`, '_self')}
+                                    data-testid={`button-call-${lead.id}`}
+                                    className="text-green-600 hover:text-green-700"
+                                  >
+                                    📞
+                                  </Button>
+                                )}
+                                {lead.ownerEmail && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => window.open(`mailto:${lead.ownerEmail}`, '_blank')}
+                                    data-testid={`button-email-${lead.id}`}
+                                    className="text-blue-600 hover:text-blue-700"
+                                  >
+                                    ✉️
+                                  </Button>
+                                )}
+                                <Button 
+                                  variant="ghost" 
+                                  size="sm" 
+                                  onClick={() => {
+                                    setSelectedLead(lead);
+                                    setShowLeadDetailDialog(true);
+                                  }}
+                                  data-testid={`button-view-lead-${lead.id}`}
+                                >
+                                  👁️
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setSelectedLead(lead);
+                                    setShowAddNoteDialog(true);
+                                  }}
+                                  data-testid={`button-note-${lead.id}`}
+                                  className="text-yellow-600 hover:text-yellow-700"
+                                >
+                                  📝
+                                </Button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1075,6 +1162,233 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      {/* Lead Detail Modal */}
+      <Dialog open={showLeadDetailDialog} onOpenChange={setShowLeadDetailDialog}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Lead Details - {selectedLead?.ownerName}</DialogTitle>
+          </DialogHeader>
+          {selectedLead && (
+            <div className="space-y-6">
+              {/* Contact Information */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold">Contact Information</h3>
+                  <div className="space-y-2">
+                    <Label htmlFor="ownerName">Owner Name</Label>
+                    <Input 
+                      id="ownerName" 
+                      value={selectedLead.ownerName} 
+                      readOnly 
+                      className="bg-muted"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="ownerPhone">Phone</Label>
+                    <div className="flex gap-2">
+                      <Input 
+                        id="ownerPhone" 
+                        value={selectedLead.ownerPhone || 'Not provided'} 
+                        readOnly 
+                        className="bg-muted"
+                      />
+                      {selectedLead.ownerPhone && (
+                        <Button 
+                          variant="outline" 
+                          onClick={() => window.open(`tel:${selectedLead.ownerPhone}`, '_self')}
+                        >
+                          📞 Call
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="ownerEmail">Email</Label>
+                    <div className="flex gap-2">
+                      <Input 
+                        id="ownerEmail" 
+                        value={selectedLead.ownerEmail || 'Not provided'} 
+                        readOnly 
+                        className="bg-muted"
+                      />
+                      {selectedLead.ownerEmail && (
+                        <Button 
+                          variant="outline" 
+                          onClick={() => window.open(`mailto:${selectedLead.ownerEmail}`, '_blank')}
+                        >
+                          ✉️ Email
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lead Information */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-semibold">Lead Information</h3>
+                  <div className="space-y-2">
+                    <Label>Lead Type</Label>
+                    <Badge variant={getLeadTypeBadgeVariant(selectedLead.leadType)}>
+                      {selectedLead.leadType.replace('_', ' ')}
+                    </Badge>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Source</Label>
+                    <Input 
+                      value={selectedLead.source?.replace('_', ' ') || 'Unknown'} 
+                      readOnly 
+                      className="bg-muted"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Created</Label>
+                    <Input 
+                      value={selectedLead.createdAt ? new Date(selectedLead.createdAt).toLocaleDateString() : 'Unknown'} 
+                      readOnly 
+                      className="bg-muted"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Notes Section */}
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-lg font-semibold">Notes</h3>
+                  <Button 
+                    variant="outline" 
+                    onClick={() => setShowAddNoteDialog(true)}
+                  >
+                    📝 Add Note
+                  </Button>
+                </div>
+                <div className="bg-muted p-4 rounded-lg min-h-[100px]">
+                  <p className="text-sm whitespace-pre-wrap">
+                    {selectedLead.notes || 'No notes available.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Action Tracking */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>CRM Actions</Label>
+                  <div className="space-y-1">
+                    <div className="flex items-center space-x-2">
+                      <input 
+                        type="checkbox" 
+                        checked={selectedLead.skipTraced || false} 
+                        readOnly 
+                      />
+                      <span className="text-sm">Skip Traced</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <input 
+                        type="checkbox" 
+                        checked={selectedLead.compsRan || false} 
+                        readOnly 
+                      />
+                      <span className="text-sm">Comps Run</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <input 
+                        type="checkbox" 
+                        checked={selectedLead.buyerSourced || false} 
+                        readOnly 
+                      />
+                      <span className="text-sm">Buyer Sourced</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <input 
+                        type="checkbox" 
+                        checked={selectedLead.buyerMarketing || false} 
+                        readOnly 
+                      />
+                      <span className="text-sm">Buyer Marketing</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Assigned Agent</Label>
+                  <Input 
+                    value={selectedLead.assignedAgentId || 'Not assigned'} 
+                    readOnly 
+                    className="bg-muted"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Note Modal */}
+      <Dialog open={showAddNoteDialog} onOpenChange={setShowAddNoteDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Add Note - {selectedLead?.ownerName}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.currentTarget);
+            const newNote = formData.get('note') as string;
+            
+            if (!selectedLead || !newNote.trim()) return;
+            
+            try {
+              const existingNotes = selectedLead.notes || '';
+              const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString();
+              const updatedNotes = existingNotes + (existingNotes ? '\n\n' : '') + `[${timestamp}] ${newNote}`;
+              
+              await fetch(`/api/leads/${selectedLead.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ notes: updatedNotes })
+              });
+              
+              toast({
+                title: "Note Added",
+                description: "Note successfully added to lead"
+              });
+              
+              queryClient.invalidateQueries({ queryKey: ['/api/leads'] });
+              setShowAddNoteDialog(false);
+              setShowLeadDetailDialog(false);
+            } catch (error) {
+              toast({
+                title: "Error",
+                description: "Failed to add note",
+                variant: "destructive"
+              });
+            }
+          }} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="note">Note</Label>
+              <Textarea 
+                id="note" 
+                name="note" 
+                placeholder="Enter your note..."
+                rows={4}
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setShowAddNoteDialog(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit">
+                Add Note
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
