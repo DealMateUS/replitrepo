@@ -82,7 +82,7 @@ export default function Dashboard() {
       condition?: string;
       notes?: string;
     }) => {
-      return apiRequest('/api/leads', 'POST', leadData);
+      return apiRequest('POST', '/api/leads', leadData);
     },
     onSuccess: () => {
       toast({
@@ -115,7 +115,7 @@ export default function Dashboard() {
       propertyType: string;
       askingPrice: number;
     }) => {
-      return apiRequest('/api/marketplace', 'POST', listingData);
+      return apiRequest('POST', '/api/marketplace', listingData);
     },
     onSuccess: () => {
       toast({
