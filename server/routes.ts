@@ -4,6 +4,8 @@ import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { insertPropertySchema, insertLeadSchema, insertMarketplaceListingSchema } from "@shared/schema";
 import { z } from "zod";
+import { scheduledTasks } from "./scheduledTasks";
+import { sheriffSaleScraper } from "./sheriffSaleScraper";
 
 const propertySubmissionSchema = insertPropertySchema.extend({
   ownerName: z.string().min(1),
@@ -374,6 +376,86 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to reject listing" });
     }
   });
+
+  // Sheriff Sale Automation API endpoints
+  
+  // Manual trigger for sheriff sale check
+  app.post('/api/sheriff-sale/check', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!['agent', 'wholesaler', 'team'].includes(user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      console.log(`🔧 Manual sheriff sale check triggered by user: ${userId}`);
+      const result = await scheduledTasks.triggerManualCheck(userId);
+      
+      if (result.success) {
+        res.json({
+          message: result.message,
+          imported: result.imported || 0,
+          errors: result.errors || 0
+        });
+      } else {
+        res.status(500).json({ 
+          message: result.message 
+        });
+      }
+    } catch (error) {
+      console.error("Error in manual sheriff sale check:", error);
+      res.status(500).json({ message: "Failed to check sheriff sale" });
+    }
+  });
+
+  // Get sheriff sale monitoring status
+  app.get('/api/sheriff-sale/status', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!['agent', 'wholesaler', 'team'].includes(user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const status = scheduledTasks.getStatus();
+      res.json(status);
+    } catch (error) {
+      console.error("Error getting sheriff sale status:", error);
+      res.status(500).json({ message: "Failed to get status" });
+    }
+  });
+
+  // Test PDF parser with a specific file
+  app.post('/api/sheriff-sale/test-parser', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (user?.role !== 'team') {
+        return res.status(403).json({ message: "Access denied - admin only" });
+      }
+
+      const { pdfUrl } = req.body;
+      if (!pdfUrl) {
+        return res.status(400).json({ message: "PDF URL required" });
+      }
+
+      console.log(`🧪 Testing PDF parser with URL: ${pdfUrl}`);
+      
+      // This would be a more complex implementation to download and parse a specific PDF
+      res.json({ 
+        message: "PDF parser testing endpoint - implementation needed for specific URL parsing" 
+      });
+      
+    } catch (error) {
+      console.error("Error testing PDF parser:", error);
+      res.status(500).json({ message: "Failed to test parser" });
+    }
+  });
+
+  console.log('🗓️ Sheriff sale automation system initialized');
 
   const httpServer = createServer(app);
   return httpServer;

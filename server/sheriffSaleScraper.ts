@@ -1,0 +1,330 @@
+import puppeteer from 'puppeteer';
+import fs from 'fs/promises';
+import path from 'path';
+import { storage } from './storage';
+
+export interface SheriffSaleProperty {
+  firstName: string;
+  lastName: string;
+  address: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  liens?: string;
+  attorney?: string;
+  notes?: string;
+}
+
+export class SheriffSaleScraper {
+  private baseUrl = 'https://sheriffalleghenycounty.com/sheriffs-sales/';
+  private downloadDir = path.join(process.cwd(), 'downloads');
+  private lastProcessedFile: string | null = null;
+
+  constructor() {
+    this.ensureDownloadDir();
+  }
+
+  private async ensureDownloadDir(): Promise<void> {
+    try {
+      await fs.mkdir(this.downloadDir, { recursive: true });
+    } catch (error) {
+      console.error('Error creating download directory:', error);
+    }
+  }
+
+  /**
+   * Scrapes the sheriff sale page and downloads the latest PDF if it's new
+   */
+  async checkForNewSaleList(): Promise<{ isNew: boolean; filePath?: string; error?: string }> {
+    let browser;
+    
+    try {
+      console.log('🔍 Checking for new sheriff sale listings...');
+      
+      browser = await puppeteer.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox']
+      });
+
+      const page = await browser.newPage();
+      await page.goto(this.baseUrl, { waitUntil: 'networkidle2' });
+
+      // Find PDF links on the page
+      const links = await page.$$eval('a[href*=".pdf"]', 
+        links => links.map(link => ({ 
+          href: (link as HTMLAnchorElement).href, 
+          text: link.textContent?.trim() || '',
+          title: (link as HTMLAnchorElement).title || ''
+        }))
+      );
+      
+      console.log(`📋 Found ${links.length} PDF links on page`);
+      
+      // Find the most recent sale list PDF - look for keywords in text or URL
+      const saleListPdf = links.find(link => 
+        link.text.toLowerCase().includes('sale') ||
+        link.text.toLowerCase().includes('listing') ||
+        link.href.toLowerCase().includes('sale-list') ||
+        link.href.toLowerCase().includes('september') || // Current month pattern
+        link.href.toLowerCase().includes('october')     // Next month pattern
+      );
+
+      const pdfLink = saleListPdf?.href;
+
+      if (!pdfLink) {
+        return { isNew: false, error: 'No PDF link found on the page' };
+      }
+
+      console.log('📄 Found PDF link:', pdfLink);
+
+      // Extract filename from URL
+      const fileName = pdfLink.split('/').pop() || 'sheriff-sale.pdf';
+      const filePath = path.join(this.downloadDir, fileName);
+
+      // Check if this is a new file
+      if (this.lastProcessedFile === fileName) {
+        console.log('📋 File already processed:', fileName);
+        return { isNew: false };
+      }
+
+      // Download the PDF
+      const response = await page.goto(pdfLink);
+      if (!response) {
+        return { isNew: false, error: 'Failed to download PDF' };
+      }
+
+      const buffer = await response.buffer();
+      await fs.writeFile(filePath, buffer);
+
+      console.log('✅ Downloaded new PDF:', fileName);
+      this.lastProcessedFile = fileName;
+
+      return { isNew: true, filePath };
+
+    } catch (error) {
+      console.error('❌ Error checking for new sale list:', error);
+      return { isNew: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    } finally {
+      if (browser) {
+        await browser.close();
+      }
+    }
+  }
+
+  /**
+   * Parses a sheriff sale PDF and extracts property information
+   */
+  async parseSheriffSalePDF(filePath: string): Promise<SheriffSaleProperty[]> {
+    try {
+      console.log('📖 Parsing PDF:', filePath);
+      
+      const pdfBuffer = await fs.readFile(filePath);
+      
+      // Lazy load pdf-parse to avoid import issues
+      const PDFParser = (await import('pdf-parse')).default;
+      const pdfData = await PDFParser(pdfBuffer);
+      const text = pdfData.text;
+
+      const properties = this.extractPropertiesFromText(text);
+      console.log(`🏠 Extracted ${properties.length} properties from PDF`);
+      
+      return properties;
+
+    } catch (error) {
+      console.error('❌ Error parsing PDF:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Extracts property information from PDF text using regex patterns
+   */
+  private extractPropertiesFromText(text: string): SheriffSaleProperty[] {
+    const properties: SheriffSaleProperty[] = [];
+    
+    // Split into individual property entries (typical patterns in sheriff sale PDFs)
+    const entries = text.split(/(?=\d{2}-\d{4,5}|\n\s*\d+\.\s*|\n[A-Z]{2,}\s+[A-Z]{2,})/);
+    
+    for (const entry of entries) {
+      if (entry.trim().length < 50) continue; // Skip short entries
+      
+      try {
+        const property = this.parsePropertyEntry(entry);
+        if (property) {
+          properties.push(property);
+        }
+      } catch (error) {
+        console.warn('⚠️ Could not parse property entry:', error);
+      }
+    }
+
+    return properties;
+  }
+
+  /**
+   * Parses a single property entry from the PDF text
+   */
+  private parsePropertyEntry(entry: string): SheriffSaleProperty | null {
+    const lines = entry.split('\n').map(line => line.trim()).filter(Boolean);
+    
+    // Common patterns in sheriff sale documents
+    const namePattern = /([A-Z][a-z]+(?: [A-Z][a-z]+)*)\s+([A-Z][a-z]+(?: [A-Z][a-z]+)*(?:\s+(?:Jr\.?|Sr\.?|II|III|IV))?)/;
+    const addressPattern = /(\d+(?:\s+\w+)?)\s+([A-Za-z\s]+(?:Street|St\.?|Avenue|Ave\.?|Road|Rd\.?|Drive|Dr\.?|Lane|Ln\.?|Boulevard|Blvd\.?|Circle|Cir\.?|Court|Ct\.?|Place|Pl\.?))/i;
+    const cityStateZipPattern = /([A-Za-z\s]+),?\s+(PA|Pennsylvania)\s+(\d{5}(?:-\d{4})?)/i;
+    const lienPattern = /\$[\d,]+\.?\d*/;
+    const attorneyPattern = /(?:Attorney|Atty\.?|Law)\s*:?\s*([A-Z][A-Za-z\s&,.]+)/i;
+
+    let firstName = '';
+    let lastName = '';
+    let address = '';
+    let city = '';
+    let state = 'PA';
+    let zipCode = '';
+    let liens = '';
+    let attorney = '';
+    let notes = '';
+
+    // Extract name (usually in the first few lines)
+    for (const line of lines.slice(0, 5)) {
+      const nameMatch = line.match(namePattern);
+      if (nameMatch && !firstName) {
+        firstName = nameMatch[1].trim();
+        lastName = nameMatch[2].trim();
+        break;
+      }
+    }
+
+    // Extract address information
+    for (const line of lines) {
+      const addressMatch = line.match(addressPattern);
+      if (addressMatch && !address) {
+        address = `${addressMatch[1]} ${addressMatch[2]}`.trim();
+        continue;
+      }
+
+      const cityStateZipMatch = line.match(cityStateZipPattern);
+      if (cityStateZipMatch && !city) {
+        city = cityStateZipMatch[1].trim();
+        state = 'PA';
+        zipCode = cityStateZipMatch[3].trim();
+        continue;
+      }
+
+      // Extract liens/money amounts
+      const lienMatch = line.match(lienPattern);
+      if (lienMatch && !liens) {
+        liens = lienMatch[0];
+        continue;
+      }
+
+      // Extract attorney information
+      const attorneyMatch = line.match(attorneyPattern);
+      if (attorneyMatch && !attorney) {
+        attorney = attorneyMatch[1].trim();
+        continue;
+      }
+    }
+
+    // If we couldn't extract basic info, skip this entry
+    if (!firstName || !lastName || !address || !city || !zipCode) {
+      return null;
+    }
+
+    // Combine all remaining text as notes
+    notes = entry.substring(0, 500); // Limit notes length
+
+    return {
+      firstName,
+      lastName,
+      address,
+      city,
+      state,
+      zipCode,
+      liens,
+      attorney,
+      notes
+    };
+  }
+
+  /**
+   * Imports parsed properties into the CRM system
+   */
+  async importPropertiesToCRM(properties: SheriffSaleProperty[], importedBy: string): Promise<{
+    created: number;
+    errors: Array<{ index: number; error: string }>;
+  }> {
+    try {
+      console.log(`📥 Importing ${properties.length} properties to CRM...`);
+      
+      const result = await storage.batchImportLeads(properties, importedBy);
+      
+      console.log(`✅ Successfully imported ${result.created} leads to CRM`);
+      if (result.errors.length > 0) {
+        console.warn(`⚠️ ${result.errors.length} properties failed to import`);
+      }
+      
+      return result;
+    } catch (error) {
+      console.error('❌ Error importing properties to CRM:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Complete workflow: check for new PDF, parse it, and import to CRM
+   */
+  async processNewSheriffSale(importedBy: string): Promise<{
+    success: boolean;
+    message: string;
+    imported?: number;
+    errors?: number;
+  }> {
+    try {
+      // Check for new sale list
+      const checkResult = await this.checkForNewSaleList();
+      
+      if (!checkResult.isNew) {
+        return {
+          success: true,
+          message: checkResult.error || 'No new sheriff sale list found'
+        };
+      }
+
+      if (!checkResult.filePath) {
+        return {
+          success: false,
+          message: 'PDF downloaded but file path missing'
+        };
+      }
+
+      // Parse the PDF
+      const properties = await this.parseSheriffSalePDF(checkResult.filePath);
+      
+      if (properties.length === 0) {
+        return {
+          success: false,
+          message: 'No properties found in PDF'
+        };
+      }
+
+      // Import to CRM
+      const importResult = await this.importPropertiesToCRM(properties, importedBy);
+      
+      return {
+        success: true,
+        message: `Successfully processed sheriff sale: ${importResult.created} leads imported`,
+        imported: importResult.created,
+        errors: importResult.errors.length
+      };
+
+    } catch (error) {
+      console.error('❌ Error in sheriff sale processing workflow:', error);
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+    }
+  }
+}
+
+export const sheriffSaleScraper = new SheriffSaleScraper();
