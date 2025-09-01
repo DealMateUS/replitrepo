@@ -336,12 +336,47 @@ export default function Dashboard() {
           <div>
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-2xl font-bold text-foreground">Lead Management</h2>
-              <Dialog open={showAddLeadDialog} onOpenChange={setShowAddLeadDialog}>
-                <DialogTrigger asChild>
-                  <Button data-testid="button-add-lead">
-                    Add New Lead
-                  </Button>
-                </DialogTrigger>
+              <div className="flex gap-3">
+                <Button 
+                  variant="outline" 
+                  onClick={async () => {
+                    try {
+                      const response = await fetch('/api/sheriff-sale/check', {
+                        method: 'POST',
+                        credentials: 'include'
+                      });
+                      const result = await response.json();
+                      
+                      if (response.ok) {
+                        toast({
+                          title: "Sheriff Sale Check Complete",
+                          description: result.message + (result.imported ? ` (${result.imported} leads imported)` : ''),
+                        });
+                      } else {
+                        toast({
+                          title: "Check Failed",
+                          description: result.message || 'Failed to check sheriff sale',
+                          variant: "destructive",
+                        });
+                      }
+                    } catch (error) {
+                      toast({
+                        title: "Error",
+                        description: "Failed to connect to sheriff sale system",
+                        variant: "destructive",
+                      });
+                    }
+                  }}
+                  data-testid="button-sheriff-sale-check"
+                >
+                  🏛️ Check Sheriff Sales
+                </Button>
+                <Dialog open={showAddLeadDialog} onOpenChange={setShowAddLeadDialog}>
+                  <DialogTrigger asChild>
+                    <Button data-testid="button-add-lead">
+                      Add New Lead
+                    </Button>
+                  </DialogTrigger>
                 <DialogContent className="max-w-2xl">
                   <DialogHeader>
                     <DialogTitle>Add New Lead</DialogTitle>
@@ -543,6 +578,7 @@ export default function Dashboard() {
                   </form>
                 </DialogContent>
               </Dialog>
+              </div>
             </div>
             
             {/* Stats Cards */}
