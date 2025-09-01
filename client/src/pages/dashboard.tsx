@@ -21,6 +21,7 @@ export default function Dashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [showAddLeadDialog, setShowAddLeadDialog] = useState(false);
+  const [showCreateListingDialog, setShowCreateListingDialog] = useState(false);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -59,6 +60,12 @@ export default function Dashboard() {
     retry: false,
   });
 
+  // Fetch marketplace listings
+  const { data: marketplaceListings = [], isLoading: listingsLoading } = useQuery<any[]>({
+    queryKey: ['/api/marketplace'],
+    retry: false,
+  });
+
   // Create lead mutation
   const createLeadMutation = useMutation({
     mutationFn: async (leadData: {
@@ -91,6 +98,38 @@ export default function Dashboard() {
       toast({
         title: "Error",
         description: error.message || "Failed to create lead. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Create marketplace listing mutation
+  const createListingMutation = useMutation({
+    mutationFn: async (listingData: {
+      title: string;
+      description: string;
+      address: string;
+      city: string;
+      state: string;
+      zipCode: string;
+      propertyType: string;
+      askingPrice: number;
+    }) => {
+      return apiRequest('/api/marketplace', 'POST', listingData);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Listing Created",
+        description: "Your property listing has been submitted for team approval.",
+      });
+      setShowCreateListingDialog(false);
+      queryClient.invalidateQueries({ queryKey: ['/api/marketplace'] });
+    },
+    onError: (error) => {
+      console.error('Listing creation error:', error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create listing. Please try again.",
         variant: "destructive",
       });
     },
@@ -657,15 +696,277 @@ export default function Dashboard() {
           <div>
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-2xl font-bold text-foreground">Marketplace</h2>
-              <Button data-testid="button-create-listing">
-                Create Listing
-              </Button>
+              {isProfessional && (
+                <Dialog open={showCreateListingDialog} onOpenChange={setShowCreateListingDialog}>
+                  <DialogTrigger asChild>
+                    <Button data-testid="button-create-listing">
+                      Create Listing
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+                    <DialogHeader>
+                      <DialogTitle>Create Property Listing</DialogTitle>
+                    </DialogHeader>
+                    <form onSubmit={(e) => {
+                      e.preventDefault();
+                      const formData = new FormData(e.currentTarget);
+                      
+                      const listingData = {
+                        title: formData.get('title') as string,
+                        description: formData.get('description') as string,
+                        address: formData.get('address') as string,
+                        city: formData.get('city') as string,
+                        state: formData.get('state') as string,
+                        zipCode: formData.get('zipCode') as string,
+                        propertyType: formData.get('propertyType') as string,
+                        askingPrice: parseFloat(formData.get('askingPrice') as string),
+                      };
+
+                      createListingMutation.mutate(listingData);
+                    }} className="space-y-6">
+                      
+                      {/* Listing Title */}
+                      <div className="space-y-2">
+                        <Label htmlFor="title">Listing Title *</Label>
+                        <Input 
+                          id="title" 
+                          name="title" 
+                          placeholder="Beautiful 3BR/2BA Single Family Home - Investment Opportunity" 
+                          required 
+                          data-testid="input-listing-title"
+                          className="text-sm"
+                        />
+                        <p className="text-xs text-muted-foreground">Create an attractive title that highlights the key selling points</p>
+                      </div>
+
+                      {/* Property Address */}
+                      <div className="grid grid-cols-1 gap-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="address">Property Address *</Label>
+                          <Input 
+                            id="address" 
+                            name="address" 
+                            placeholder="123 Main Street" 
+                            required 
+                            data-testid="input-listing-address"
+                          />
+                        </div>
+                        <div className="grid grid-cols-3 gap-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="city">City *</Label>
+                            <Input 
+                              id="city" 
+                              name="city" 
+                              placeholder="Austin" 
+                              required 
+                              data-testid="input-listing-city"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="state">State *</Label>
+                            <Input 
+                              id="state" 
+                              name="state" 
+                              placeholder="TX" 
+                              required 
+                              data-testid="input-listing-state"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="zipCode">Zip Code *</Label>
+                            <Input 
+                              id="zipCode" 
+                              name="zipCode" 
+                              placeholder="78701" 
+                              required 
+                              data-testid="input-listing-zip"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Property Details */}
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="propertyType">Property Type *</Label>
+                          <Select name="propertyType" required>
+                            <SelectTrigger data-testid="select-listing-property-type">
+                              <SelectValue placeholder="Select property type" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="single_family">Single Family Home</SelectItem>
+                              <SelectItem value="townhouse">Townhouse</SelectItem>
+                              <SelectItem value="condo">Condo/Apartment</SelectItem>
+                              <SelectItem value="multi_family">Multi Family (2-4 units)</SelectItem>
+                              <SelectItem value="vacant_land">Vacant Land</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="askingPrice">Asking Price *</Label>
+                          <Input 
+                            id="askingPrice" 
+                            name="askingPrice" 
+                            type="number" 
+                            min="1"
+                            step="1000"
+                            placeholder="250000" 
+                            required 
+                            data-testid="input-listing-price"
+                          />
+                          <p className="text-xs text-muted-foreground">Enter price without commas or dollar sign</p>
+                        </div>
+                      </div>
+                      
+                      {/* Property Description */}
+                      <div className="space-y-2">
+                        <Label htmlFor="description">Property Description *</Label>
+                        <Textarea 
+                          id="description" 
+                          name="description" 
+                          placeholder="Describe the property condition, key features, renovation needs, potential ARV, and why this is a great investment opportunity..."
+                          rows={6}
+                          required
+                          data-testid="textarea-listing-description"
+                        />
+                        <p className="text-xs text-muted-foreground">Include property condition, key features, renovation needs, ARV, and investment potential</p>
+                      </div>
+
+                      {/* Submission Notice */}
+                      <div className="bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                        <div className="flex items-start space-x-3">
+                          <svg className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                          </svg>
+                          <div>
+                            <h4 className="text-sm font-medium text-blue-900 dark:text-blue-100">Team Approval Process</h4>
+                            <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
+                              Your listing will be reviewed by the team before going live in the marketplace. 
+                              You'll be notified once approved.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="flex justify-end gap-2 pt-4">
+                        <Button 
+                          type="button" 
+                          variant="outline" 
+                          onClick={() => setShowCreateListingDialog(false)}
+                          data-testid="button-cancel-listing"
+                        >
+                          Cancel
+                        </Button>
+                        <Button 
+                          type="submit" 
+                          disabled={createListingMutation.isPending}
+                          data-testid="button-submit-listing"
+                        >
+                          {createListingMutation.isPending ? 'Creating...' : 'Create Listing'}
+                        </Button>
+                      </div>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              )}
             </div>
-            <Card>
-              <CardContent className="p-6 text-center">
-                <p className="text-muted-foreground">Marketplace functionality coming soon...</p>
-              </CardContent>
-            </Card>
+
+            {/* Marketplace Listings Display */}
+            <div className="space-y-6">
+              {listingsLoading ? (
+                <Card>
+                  <CardContent className="p-6 text-center">
+                    <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                    <p className="text-muted-foreground">Loading marketplace listings...</p>
+                  </CardContent>
+                </Card>
+              ) : marketplaceListings.length === 0 ? (
+                <Card>
+                  <CardContent className="p-6 text-center">
+                    <div className="w-16 h-16 mx-auto mb-4 bg-muted/30 rounded-lg flex items-center justify-center">
+                      <svg className="w-8 h-8 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                      </svg>
+                    </div>
+                    <h3 className="text-lg font-medium text-foreground mb-2">No Properties Listed Yet</h3>
+                    <p className="text-muted-foreground mb-4">
+                      {isProfessional 
+                        ? "Start building your portfolio by creating your first property listing." 
+                        : "Check back soon as professionals add new investment opportunities."}
+                    </p>
+                    {isProfessional && (
+                      <Button onClick={() => setShowCreateListingDialog(true)}>
+                        Create First Listing
+                      </Button>
+                    )}
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  {marketplaceListings.map((listing: any) => (
+                    <Card key={listing.id} className="overflow-hidden hover:shadow-lg transition-shadow" data-testid={`card-listing-${listing.id}`}>
+                      <CardContent className="p-0">
+                        {/* Property Image Placeholder */}
+                        <div className="h-48 bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-blue-950 dark:to-indigo-900 flex items-center justify-center">
+                          <svg className="w-16 h-16 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2-2z"/>
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m9 22 3-3 3 3"/>
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9l9-7 9 7"/>
+                          </svg>
+                        </div>
+                        
+                        <div className="p-4">
+                          {/* Price and Status */}
+                          <div className="flex justify-between items-start mb-2">
+                            <div className="text-2xl font-bold text-primary">
+                              ${parseFloat(listing.askingPrice).toLocaleString()}
+                            </div>
+                            <Badge 
+                              variant={listing.approvalStatus === 'approved' ? 'default' : 'secondary'}
+                              className="text-xs"
+                            >
+                              {listing.approvalStatus}
+                            </Badge>
+                          </div>
+                          
+                          {/* Title */}
+                          <h3 className="font-semibold text-foreground mb-2 line-clamp-2">
+                            {listing.title}
+                          </h3>
+                          
+                          {/* Property Details */}
+                          {listing.property && (
+                            <div className="text-sm text-muted-foreground mb-2">
+                              📍 {listing.property.address}, {listing.property.city}, {listing.property.state} {listing.property.zipCode}
+                            </div>
+                          )}
+                          
+                          {/* Property Type */}
+                          <div className="text-sm text-muted-foreground mb-3">
+                            🏠 {listing.property?.propertyType?.replace('_', ' ') || 'N/A'}
+                          </div>
+                          
+                          {/* Description Preview */}
+                          <p className="text-sm text-muted-foreground mb-4 line-clamp-3">
+                            {listing.description}
+                          </p>
+                          
+                          {/* Actions */}
+                          <div className="flex justify-between items-center">
+                            <Button variant="outline" size="sm" data-testid={`button-view-listing-${listing.id}`}>
+                              View Details
+                            </Button>
+                            <div className="text-xs text-muted-foreground">
+                              Listed {new Date(listing.createdAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
