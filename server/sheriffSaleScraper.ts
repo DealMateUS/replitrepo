@@ -116,10 +116,27 @@ export class SheriffSaleScraper {
       const fileName = pdfLink.split('/').pop() || 'sheriff-sale.pdf';
       const filePath = path.join(this.downloadDir, fileName);
 
-      // Check if this is a new file
-      if (this.lastProcessedFile === fileName) {
-        console.log('📋 File already processed:', fileName);
-        return { isNew: false };
+      // Check if this file exists and has valid PDF content (not HTML)
+      let shouldProcess = true;
+      try {
+        const existingFile = await fs.readFile(filePath);
+        if (existingFile.length > 4 && existingFile.toString('ascii', 0, 4) === '%PDF') {
+          // Check if we already have leads from this file by checking database
+          const existingLeads = await storage.getLeads();
+          const sherifLeads = existingLeads.filter(lead => 
+            lead.leadType === 'foreclosure' && lead.source === 'sheriff_sale'
+          );
+          
+          if (sherifLeads.length > 0 && this.lastProcessedFile === fileName) {
+            console.log('📋 File already processed and leads exist:', fileName);
+            return { isNew: false };
+          } else {
+            console.log('🔄 File exists but no leads found, reprocessing:', fileName);
+          }
+        }
+      } catch {
+        // File doesn't exist or is invalid, proceed with download
+        console.log('📥 File needs to be downloaded:', fileName);
       }
 
       // Download the PDF using a direct method to avoid HTML viewer
