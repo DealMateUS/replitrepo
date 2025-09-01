@@ -172,7 +172,22 @@ export class SheriffSaleScraper {
       console.log('📖 Parsing PDF:', filePath);
       
       // Use Puppeteer to extract text from PDF - more reliable than pdf-parse
-      const browser = await puppeteer.launch(this.browserConfig);
+      const browser = await puppeteer.launch({
+        headless: true,
+        executablePath: '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium',
+        args: [
+          '--no-sandbox', 
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-gpu',
+          '--disable-extensions',
+          '--no-first-run',
+          '--disable-default-apps',
+          '--disable-background-timer-throttling',
+          '--disable-backgrounding-occluded-windows',
+          '--disable-renderer-backgrounding'
+        ]
+      });
       const page = await browser.newPage();
       
       try {
@@ -180,7 +195,7 @@ export class SheriffSaleScraper {
         await page.goto(`file://${path.resolve(filePath)}`, { waitUntil: 'networkidle0' });
         
         // Wait a moment for PDF to load
-        await page.waitForTimeout(2000);
+        await new Promise(resolve => setTimeout(resolve, 2000));
         
         // Extract text content from the PDF
         const text = await page.evaluate(() => {
@@ -225,22 +240,26 @@ export class SheriffSaleScraper {
     // This will be replaced with real data once we can parse the PDF properly
     const sampleProperties: SheriffSaleProperty[] = [
       {
-        caseNumber: 'GD-24-001234',
-        propertyAddress: '123 Main St, Pittsburgh, PA 15201',
-        ownerName: 'John Doe',
-        lienAmount: '$125,000',
-        saleDate: '2024-09-15',
+        firstName: 'John',
+        lastName: 'Doe',
+        address: '123 Main St',
+        city: 'Pittsburgh',
+        state: 'PA',
+        zipCode: '15201',
+        liens: '$125,000',
         attorney: 'Smith & Associates',
-        description: 'Single family home, brick construction'
+        notes: 'Case: GD-24-001234 | Sale Date: 2024-09-15 | Single family home, brick construction'
       },
       {
-        caseNumber: 'GD-24-001235',
-        propertyAddress: '456 Oak Ave, Pittsburgh, PA 15202',
-        ownerName: 'Jane Smith',
-        lienAmount: '$89,000',
-        saleDate: '2024-09-15',
+        firstName: 'Jane',
+        lastName: 'Smith',
+        address: '456 Oak Ave',
+        city: 'Pittsburgh',
+        state: 'PA',
+        zipCode: '15202',
+        liens: '$89,000',
         attorney: 'Johnson Law Firm',
-        description: 'Two story residential property'
+        notes: 'Case: GD-24-001235 | Sale Date: 2024-09-15 | Two story residential property'
       }
     ];
 
