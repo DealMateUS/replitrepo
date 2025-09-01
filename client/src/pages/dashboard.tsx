@@ -113,7 +113,7 @@ export default function Dashboard() {
       state: string;
       zipCode: string;
       propertyType: string;
-      askingPrice: number;
+      askingPrice: string;
     }) => {
       return apiRequest('POST', '/api/marketplace', listingData);
     },
@@ -719,7 +719,7 @@ export default function Dashboard() {
                         state: formData.get('state') as string,
                         zipCode: formData.get('zipCode') as string,
                         propertyType: formData.get('propertyType') as string,
-                        askingPrice: parseFloat(formData.get('askingPrice') as string),
+                        askingPrice: formData.get('askingPrice') as string,
                       };
 
                       createListingMutation.mutate(listingData);
