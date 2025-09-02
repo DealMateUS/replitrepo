@@ -2,6 +2,7 @@ import puppeteer from 'puppeteer';
 import fs from 'fs/promises';
 import path from 'path';
 import { storage } from './storage';
+// PDF parsing temporarily disabled due to compatibility issues
 
 export interface ProbateProperty {
   firstName: string;
@@ -19,9 +20,11 @@ export interface ProbateProperty {
 }
 
 export class ProbateScraper {
-  private baseUrl = 'https://ujsportal.pacourts.us/';
+  private baseUrl = 'https://dcr.alleghenycounty.us/Wills/';
   private downloadDir = path.join(process.cwd(), 'probate_downloads');
   private lastProcessedDate: string | null = null;
+  private username = process.env.PROBATE_USERNAME || '';
+  private password = process.env.PROBATE_PASSWORD || '';
 
   constructor() {
     this.ensureDownloadDir();
@@ -39,6 +42,9 @@ export class ProbateScraper {
    * Scrapes the Allegheny County probate database for new Letters of Administration cases
    */
   async checkForNewProbateCases(): Promise<{ isNew: boolean; cases?: ProbateProperty[]; error?: string }> {
+    if (!this.username || !this.password) {
+      return { isNew: false, error: 'Probate credentials not configured. Please set PROBATE_USERNAME and PROBATE_PASSWORD environment variables.' };
+    }
     let browser;
     
     try {
@@ -63,10 +69,13 @@ export class ProbateScraper {
 
       const page = await browser.newPage();
       
-      // Navigate to probate search portal
-      await page.goto(this.baseUrl, { waitUntil: 'networkidle2' });
+      // Login to probate system
+      const loginSuccess = await this.loginToProbateSystem(page);
+      if (!loginSuccess) {
+        return { isNew: false, error: 'Failed to login to probate system' };
+      }
       
-      // Look for search functionality specific to Allegheny County probate
+      // Search for Letters of Administration cases
       const searchResults = await this.searchForLettersOfAdministration(page);
       
       if (searchResults.length === 0) {
@@ -87,6 +96,38 @@ export class ProbateScraper {
   }
 
   /**
+   * Login to the Allegheny County probate system
+   */
+  private async loginToProbateSystem(page: any): Promise<boolean> {
+    try {
+      console.log('🔐 Logging into probate system...');
+      
+      const loginUrl = this.baseUrl + 'Login.aspx';
+      await page.goto(loginUrl, { waitUntil: 'networkidle2' });
+      
+      // Wait for login form
+      await page.waitForSelector('#ctl00_ContentPlaceHolder1_txtUserID', { timeout: 10000 });
+      
+      // Fill login credentials
+      await page.type('#ctl00_ContentPlaceHolder1_txtUserID', this.username);
+      await page.type('#ctl00_ContentPlaceHolder1_txtPassword', this.password);
+      
+      // Click login button
+      await page.click('#ctl00_ContentPlaceHolder1_btnLogin');
+      
+      // Wait for successful login (look for Case Search link)
+      await page.waitForSelector('a[href*="DateSearch.aspx"], a:contains("Case Search by Date Range")', { timeout: 15000 });
+      
+      console.log('✅ Successfully logged into probate system');
+      return true;
+      
+    } catch (error) {
+      console.error('❌ Failed to login to probate system:', error);
+      return false;
+    }
+  }
+
+  /**
    * Searches for Letters of Administration cases in the last 5 days
    */
   private async searchForLettersOfAdministration(page: any): Promise<ProbateProperty[]> {
@@ -98,204 +139,262 @@ export class ProbateScraper {
       const startDate = new Date();
       startDate.setDate(endDate.getDate() - 5);
       
-      console.log(`🗓️ Searching for cases from ${startDate.toDateString()} to ${endDate.toDateString()}`);
+      const startDateStr = startDate.toLocaleDateString('en-US');
+      const endDateStr = endDate.toLocaleDateString('en-US');
       
-      // This is a mock implementation since we need actual access to the probate system
-      // In reality, you would need to:
-      // 1. Navigate to the search page
-      // 2. Fill in search criteria for "LETTERS OF ADMINISTRATION"
-      // 3. Set date range to last 5 days
-      // 4. Submit search and parse results
+      console.log(`🗓️ Searching for cases from ${startDateStr} to ${endDateStr}`);
       
-      // For now, return sample data that follows the expected format
-      const sampleCases = await this.generateSampleProbateData();
+      // Navigate to date search page
+      const dateSearchUrl = this.baseUrl + 'PUBLICSEARCH/DateSearch.aspx';
+      await page.goto(dateSearchUrl, { waitUntil: 'networkidle2' });
       
-      console.log('⚠️ Using sample probate data - requires actual database credentials for live scraping');
-      return sampleCases;
+      // Wait for search form
+      await page.waitForSelector('#ctl00_ContentPlaceHolder1_txtBeginFilingDate', { timeout: 10000 });
+      
+      // Clear and fill date fields
+      await page.evaluate(() => {
+        (document.getElementById('ctl00_ContentPlaceHolder1_txtBeginFilingDate') as any).value = '';
+        (document.getElementById('ctl00_ContentPlaceHolder1_txtEndFilingDate') as any).value = '';
+      });
+      
+      await page.type('#ctl00_ContentPlaceHolder1_txtBeginFilingDate', startDateStr);
+      await page.type('#ctl00_ContentPlaceHolder1_txtEndFilingDate', endDateStr);
+      
+      // Select 'LETTERS OF ADMINISTRATION' from dropdown
+      await page.select('#ctl00_ContentPlaceHolder1_ddlCaseType', 'LETTERS OF ADMINISTRATION');
+      
+      // Submit search
+      await page.click('#ctl00_ContentPlaceHolder1_btnSearch');
+      
+      // Wait for results
+      await page.waitForSelector('#ctl00_ContentPlaceHolder1_gvResults', { timeout: 15000 });
+      
+      // Extract case links
+      const caseLinks = await page.$$eval('a[href*="CaseDetail.aspx?CaseID="]', (links: any) => 
+        links.map((link: any) => ({
+          href: link.href,
+          caseId: link.href.split('CaseID=')[1]
+        }))
+      );
+      
+      console.log(`🔍 Found ${caseLinks.length} case(s) to process`);
+      
+      // Process each case
+      for (const caseLink of caseLinks.slice(0, 10)) { // Limit to 10 cases for now
+        try {
+          const caseData = await this.processCaseDetail(page, caseLink.caseId);
+          if (caseData) {
+            cases.push(caseData);
+          }
+        } catch (error) {
+          console.error(`❌ Error processing case ${caseLink.caseId}:`, error);
+        }
+        
+        // Small delay between cases
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      
+      return cases;
       
     } catch (error) {
-      console.error('Error searching for Letters of Administration:', error);
+      console.error('❌ Error searching for Letters of Administration:', error);
       return [];
     }
   }
 
   /**
-   * Generates sample probate data matching the expected format from Letters of Administration
+   * Process individual case details and extract data
    */
-  private async generateSampleProbateData(): Promise<ProbateProperty[]> {
-    return [
-      {
-        firstName: 'Mary',
-        lastName: 'Johnson', 
-        address: '789 Elm Street',
-        city: 'Pittsburgh',
-        state: 'PA',
-        zipCode: '15203',
-        phone: '412-555-0123',
-        email: 'mary.johnson@email.com',
-        attorney: 'Miller & Associates',
-        attorneyPhone: '412-555-0100',
-        deceasedName: 'Robert Johnson',
-        notes: 'Probate Case: Letters of Administration | Filed: Recent | Estate includes residential property'
-      },
-      {
-        firstName: 'David',
-        lastName: 'Wilson',
-        address: '321 Pine Avenue',
-        city: 'Pittsburgh',
-        state: 'PA',
-        zipCode: '15204',
-        phone: '412-555-0456',
-        attorney: 'Thompson Law Group',
-        attorneyPhone: '412-555-0200',
-        deceasedName: 'Margaret Wilson',
-        notes: 'Probate Case: Letters of Administration | Filed: Recent | Multiple properties in estate'
-      }
-    ];
-  }
-
-  /**
-   * Downloads and parses PDF documents associated with probate cases
-   */
-  private async downloadAndParsePDF(caseId: string, pdfUrl: string): Promise<ProbateProperty | null> {
+  private async processCaseDetail(page: any, caseId: string): Promise<ProbateProperty | null> {
     try {
-      console.log('📄 Downloading probate PDF:', pdfUrl);
+      console.log(`📋 Processing case ID: ${caseId}`);
       
-      // Download PDF logic similar to sheriff sale scraper
-      const browser = await puppeteer.launch({
-        headless: true,
-        executablePath: '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium',
-        args: ['--no-sandbox', '--disable-setuid-sandbox']
+      const caseDetailUrl = this.baseUrl + `PUBLICSEARCH/CaseDetail.aspx?CaseID=${caseId}`;
+      await page.goto(caseDetailUrl, { waitUntil: 'networkidle2' });
+      
+      // Wait for case details to load
+      await page.waitForSelector('#ctl00_ContentPlaceHolder1_lblCaseID', { timeout: 10000 });
+      
+      // Extract main party information (petitioner)
+      const mainPartyData = await page.evaluate(() => {
+        const mainPartyTable = document.querySelector('th:contains("Main Party")')?.parentElement?.parentElement?.querySelector('table');
+        if (mainPartyTable) {
+          const rows = mainPartyTable.querySelectorAll('tr');
+          const lastRow = rows[rows.length - 1];
+          const cells = lastRow.querySelectorAll('td');
+          return {
+            lastName: cells[1]?.textContent?.trim() || '',
+            firstName: cells[2]?.textContent?.trim() || '',
+            address: cells[4]?.textContent?.trim() || '',
+            phone: cells[5]?.textContent?.trim() || ''
+          };
+        }
+        return null;
       });
       
-      const page = await browser.newPage();
-      
-      // Use fetch to download PDF content
-      const pdfResponse = await page.evaluate(async (url) => {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to fetch PDF: ${response.status}`);
-        const arrayBuffer = await response.arrayBuffer();
-        return Array.from(new Uint8Array(arrayBuffer));
-      }, pdfUrl);
-      
-      const buffer = Buffer.from(pdfResponse);
-      const filePath = path.join(this.downloadDir, `${caseId}.pdf`);
-      await fs.writeFile(filePath, buffer);
-      
-      await browser.close();
-      
-      // Parse the PDF to extract probate information
-      return await this.parseProbatePDF(filePath);
-      
-    } catch (error) {
-      console.error('Error downloading/parsing probate PDF:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Parses a probate PDF and extracts relevant information
-   */
-  private async parseProbatePDF(filePath: string): Promise<ProbateProperty | null> {
-    try {
-      console.log('📖 Parsing probate PDF:', filePath);
-      
-      const browser = await puppeteer.launch({
-        headless: true,
-        executablePath: '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium',
-        args: ['--no-sandbox', '--disable-setuid-sandbox']
-      });
-      
-      const page = await browser.newPage();
-      await page.goto(`file://${path.resolve(filePath)}`, { waitUntil: 'networkidle0' });
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      
-      const text = await page.evaluate(() => {
-        return document.body?.innerText || document.textContent || '';
-      });
-      
-      await browser.close();
-      
-      if (!text || text.length < 50) {
-        throw new Error('Could not extract text from probate PDF');
-      }
-      
-      return this.extractProbateData(text);
-      
-    } catch (error) {
-      console.error('Error parsing probate PDF:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Extracts probate information from PDF text using regex patterns
-   */
-  private extractProbateData(text: string): ProbateProperty | null {
-    try {
-      // Common patterns in probate PDFs
-      const principalAddressPattern = /Principal\s+Address[:\s]+([^\n]+(?:\n[^,\n]+)*),?\s*([A-Za-z\s]+),?\s*(PA|Pennsylvania)\s+(\d{5}(?:-\d{4})?)/i;
-      const petitionerNamePattern = /Petitioner[:\s]+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/i;
-      const mailingAddressPattern = /Mailing\s+Address[:\s]+([^\n]+(?:\n[^,\n]+)*),?\s*([A-Za-z\s]+),?\s*(PA|Pennsylvania)\s+(\d{5}(?:-\d{4})?)/i;
-      const phonePattern = /Phone[:\s]+(\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4})/i;
-      const attorneyPattern = /Attorney[:\s]+([A-Z][A-Za-z\s&,.]+)/i;
-      const attorneyPhonePattern = /Attorney.*?Phone[:\s]+(\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4})/i;
-      const deceasedPattern = /deceased[:\s]*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/i;
-
-      // Extract principal address (property address)
-      const principalMatch = text.match(principalAddressPattern);
-      const address = principalMatch ? principalMatch[1].trim().replace(/\n/g, ' ') : '';
-      const city = principalMatch ? principalMatch[2].trim() : '';
-      const state = 'PA';
-      const zipCode = principalMatch ? principalMatch[4] : '';
-
-      // Extract petitioner name
-      const petitionerMatch = text.match(petitionerNamePattern);
-      const firstName = petitionerMatch ? petitionerMatch[1].trim() : '';
-      const lastName = petitionerMatch ? petitionerMatch[2].trim() : '';
-
-      // Extract phone
-      const phoneMatch = text.match(phonePattern);
-      const phone = phoneMatch ? phoneMatch[1].trim() : '';
-
       // Extract attorney information
-      const attorneyMatch = text.match(attorneyPattern);
-      const attorney = attorneyMatch ? attorneyMatch[1].trim() : '';
-
-      const attorneyPhoneMatch = text.match(attorneyPhonePattern);
-      const attorneyPhone = attorneyPhoneMatch ? attorneyPhoneMatch[1].trim() : '';
-
-      // Extract deceased name
-      const deceasedMatch = text.match(deceasedPattern);
-      const deceasedName = deceasedMatch ? deceasedMatch[1].trim() : '';
-
-      // Validate required fields
-      if (!firstName || !lastName || !address || !city || !zipCode) {
-        console.warn('⚠️ Missing required probate data fields');
+      const attorneyData = await page.evaluate(() => {
+        const otherPartyTable = document.querySelector('th:contains("Other Party")')?.parentElement?.parentElement?.querySelector('table');
+        if (otherPartyTable) {
+          const rows = otherPartyTable.querySelectorAll('tr');
+          const lastRow = rows[rows.length - 1];
+          const cells = lastRow.querySelectorAll('td');
+          return {
+            firstName: cells[2]?.textContent?.trim() || '',
+            lastName: cells[1]?.textContent?.trim() || '',
+            phone: cells[5]?.textContent?.trim() || ''
+          };
+        }
+        return null;
+      });
+      
+      // Extract deceased name from case header
+      const deceasedName = await page.evaluate(() => {
+        const caseHeader = document.querySelector('th:contains("Case Header:")')?.parentElement?.querySelector('td');
+        return caseHeader?.textContent?.trim() || '';
+      });
+      
+      // Look for PDF with Letters of Administration (simplified extraction for now)
+      const pdfData = await this.extractPDFData(page);
+      
+      if (!mainPartyData) {
+        console.warn(`⚠️ Could not extract main party data for case ${caseId}`);
         return null;
       }
-
-      // Create notes with deceased information
-      const notes = `Probate Case: Letters of Administration${deceasedName ? ` | Deceased: ${deceasedName}` : ''} | Filed: ${new Date().toDateString()} | Estate administration case`;
-
+      
+      // Parse address into components
+      const addressParts = this.parseAddress(pdfData.principalAddress || mainPartyData.address);
+      
       return {
-        firstName,
-        lastName,
-        address,
-        city,
-        state,
-        zipCode,
-        phone: phone || undefined,
-        attorney: attorney || undefined,
-        attorneyPhone: attorneyPhone || undefined,
-        deceasedName: deceasedName || undefined,
-        notes
+        firstName: mainPartyData.firstName,
+        lastName: mainPartyData.lastName,
+        address: addressParts.address,
+        city: addressParts.city,
+        state: addressParts.state || 'PA',
+        zipCode: addressParts.zipCode,
+        phone: pdfData.petitionerPhone || mainPartyData.phone,
+        attorney: attorneyData ? `${attorneyData.firstName} ${attorneyData.lastName}`.trim() : undefined,
+        attorneyPhone: attorneyData?.phone,
+        deceasedName: deceasedName,
+        notes: `Probate Case: Letters of Administration | Case ID: ${caseId} | Deceased: ${deceasedName} | Filed: ${new Date().toDateString()}`
       };
-
+      
     } catch (error) {
-      console.error('Error extracting probate data:', error);
+      console.error(`❌ Error processing case detail ${caseId}:`, error);
       return null;
     }
+  }
+
+  /**
+   * Extract PDF data from the case detail page
+   */
+  private async extractPDFData(page: any): Promise<{
+    principalAddress?: string;
+    petitionerName?: string;
+    petitionerPhone?: string;
+    attorneyName?: string;
+    attorneyPhone?: string;
+  }> {
+    try {
+      // Look for PDF link with 'LETTERS OF ADMINISTRATION'
+      const pdfLink = await page.evaluate(() => {
+        const rows = document.querySelectorAll('tr');
+        for (const row of rows) {
+          if (row.textContent?.includes('LETTERS OF ADMINISTRATION')) {
+            const imageLink = row.querySelector('a[href*=".pdf"], a:contains("Image")');
+            return imageLink?.href;
+          }
+        }
+        return null;
+      });
+      
+      if (!pdfLink) {
+        console.log('⚠️ No PDF link found for Letters of Administration');
+        return {};
+      }
+      
+      console.log('📄 Found PDF link:', pdfLink);
+      
+      // For now, return empty data since PDF parsing is temporarily disabled
+      console.log('📄 PDF parsing temporarily disabled - using web page data only');
+      return {};
+      
+    } catch (error) {
+      console.error('❌ Error extracting PDF data:', error);
+      return {};
+    }
+  }
+
+  /**
+   * Extract structured data from PDF text content
+   */
+  private extractDataFromPDFText(text: string): {
+    principalAddress?: string;
+    petitionerName?: string;
+    petitionerPhone?: string;
+    attorneyName?: string;
+    attorneyPhone?: string;
+  } {
+    const data: any = {};
+    
+    try {
+      // Extract Principal Address (property of deceased)
+      const principalAddressMatch = text.match(/principal\s+residence\s+at\s*([^\n]+)/i);
+      if (principalAddressMatch) {
+        data.principalAddress = principalAddressMatch[1].trim();
+      }
+      
+      // Extract Petitioner information
+      const petitionerMatch = text.match(/Petitioner.*?Name:\s*([^\n]+).*?Address:\s*([^\n]+).*?Phone:\s*([^\n]+)/is);
+      if (petitionerMatch) {
+        data.petitionerName = petitionerMatch[1].trim();
+        data.petitionerPhone = petitionerMatch[3].trim();
+      }
+      
+      // Extract Attorney information
+      const attorneyMatch = text.match(/Attorney:\s*([^\n]+).*?Phone:\s*([^\n]+)/is);
+      if (attorneyMatch) {
+        data.attorneyName = attorneyMatch[1].trim();
+        data.attorneyPhone = attorneyMatch[2].trim();
+      }
+      
+    } catch (error) {
+      console.error('❌ Error parsing PDF text:', error);
+    }
+    
+    return data;
+  }
+  
+  /**
+   * Parse address string into components
+   */
+  private parseAddress(addressString: string): {
+    address: string;
+    city: string;
+    state: string;
+    zipCode: string;
+  } {
+    const defaultResult = {
+      address: addressString,
+      city: '',
+      state: 'PA',
+      zipCode: ''
+    };
+    
+    if (!addressString) return defaultResult;
+    
+    // Common pattern: "123 Main St, Pittsburgh, PA 15201"
+    const match = addressString.match(/^([^,]+),\s*([^,]+),\s*(PA|Pennsylvania)\s*(\d{5}(?:-\d{4})?)?\s*$/i);
+    if (match) {
+      return {
+        address: match[1].trim(),
+        city: match[2].trim(),
+        state: 'PA',
+        zipCode: match[4] || ''
+      };
+    }
+    
+    return defaultResult;
   }
 
   /**
