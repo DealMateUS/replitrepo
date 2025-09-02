@@ -105,18 +105,18 @@ export class ProbateScraper {
       const loginUrl = this.baseUrl + 'Login.aspx';
       await page.goto(loginUrl, { waitUntil: 'networkidle2' });
       
-      // Wait for login form
-      await page.waitForSelector('#ctl00_ContentPlaceHolder1_txtUserID', { timeout: 10000 });
+      // Wait for login form (using actual field IDs from the site)
+      await page.waitForSelector('#tbUserId', { timeout: 10000 });
       
       // Fill login credentials
-      await page.type('#ctl00_ContentPlaceHolder1_txtUserID', this.username);
-      await page.type('#ctl00_ContentPlaceHolder1_txtPassword', this.password);
+      await page.type('#tbUserId', this.username);
+      await page.type('#tbPassword', this.password);
       
       // Click login button
-      await page.click('#ctl00_ContentPlaceHolder1_btnLogin');
+      await page.click('#btnLogin');
       
-      // Wait for successful login (look for Case Search link)
-      await page.waitForSelector('a[href*="DateSearch.aspx"], a:contains("Case Search by Date Range")', { timeout: 15000 });
+      // Wait for successful login (look for navigation or main menu)
+      await page.waitForSelector('a[href*="DateSearch.aspx"], a[href*="Search"], .menu, #menu', { timeout: 15000 });
       
       console.log('✅ Successfully logged into probate system');
       return true;
@@ -298,11 +298,12 @@ export class ProbateScraper {
     try {
       // Look for PDF link with 'LETTERS OF ADMINISTRATION'
       const pdfLink = await page.evaluate(() => {
-        const rows = document.querySelectorAll('tr');
-        for (const row of rows) {
-          if (row.textContent?.includes('LETTERS OF ADMINISTRATION')) {
-            const imageLink = row.querySelector('a[href*=".pdf"], a:contains("Image")');
-            return imageLink?.href;
+        const rows = Array.from(document.querySelectorAll('tr'));
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          if (row.textContent && row.textContent.includes('LETTERS OF ADMINISTRATION')) {
+            const imageLink = row.querySelector('a[href*=".pdf"], a[title*="Image"]');
+            return imageLink ? imageLink.href : null;
           }
         }
         return null;
@@ -345,14 +346,14 @@ export class ProbateScraper {
       }
       
       // Extract Petitioner information
-      const petitionerMatch = text.match(/Petitioner.*?Name:\s*([^\n]+).*?Address:\s*([^\n]+).*?Phone:\s*([^\n]+)/is);
+      const petitionerMatch = text.match(/Petitioner.*?Name:\s*([^\n]+).*?Address:\s*([^\n]+).*?Phone:\s*([^\n]+)/i);
       if (petitionerMatch) {
         data.petitionerName = petitionerMatch[1].trim();
         data.petitionerPhone = petitionerMatch[3].trim();
       }
       
       // Extract Attorney information
-      const attorneyMatch = text.match(/Attorney:\s*([^\n]+).*?Phone:\s*([^\n]+)/is);
+      const attorneyMatch = text.match(/Attorney:\s*([^\n]+).*?Phone:\s*([^\n]+)/i);
       if (attorneyMatch) {
         data.attorneyName = attorneyMatch[1].trim();
         data.attorneyPhone = attorneyMatch[2].trim();
