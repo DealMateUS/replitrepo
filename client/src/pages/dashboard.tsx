@@ -376,6 +376,44 @@ export default function Dashboard() {
                 >
                   🏛️ Check Sheriff Sales
                 </Button>
+                <Button 
+                  variant="outline" 
+                  onClick={async () => {
+                    try {
+                      const response = await fetch('/api/probate/trigger', {
+                        method: 'POST',
+                        credentials: 'include'
+                      });
+                      const result = await response.json();
+                      
+                      if (response.ok) {
+                        toast({
+                          title: "Probate Check Complete",
+                          description: result.message + (result.imported ? ` (${result.imported} leads imported)` : ''),
+                        });
+                        if (result.imported && result.imported > 0) {
+                          queryClient.invalidateQueries({ queryKey: ['/api/leads'] });
+                          queryClient.invalidateQueries({ queryKey: ['/api/leads/stats'] });
+                        }
+                      } else {
+                        toast({
+                          title: "Probate Check Failed",
+                          description: result.message || 'Failed to check probate cases',
+                          variant: "destructive",
+                        });
+                      }
+                    } catch (error) {
+                      toast({
+                        title: "Error",
+                        description: "Failed to connect to probate system",
+                        variant: "destructive",
+                      });
+                    }
+                  }}
+                  data-testid="button-probate-check"
+                >
+                  ⚖️ Check Probate Cases
+                </Button>
                 <Dialog open={showAddLeadDialog} onOpenChange={setShowAddLeadDialog}>
                   <DialogTrigger asChild>
                     <Button data-testid="button-add-lead">
@@ -1273,6 +1311,11 @@ export default function Dashboard() {
                           <SelectItem value="buyer_lead">Buyer Lead</SelectItem>
                           <SelectItem value="investor_lead">Investor Lead</SelectItem>
                           <SelectItem value="foreclosure">Foreclosure</SelectItem>
+                          <SelectItem value="probate">Probate</SelectItem>
+                          <SelectItem value="referral">Referral</SelectItem>
+                          <SelectItem value="back_taxes">Back Taxes</SelectItem>
+                          <SelectItem value="vacant_land">Vacant Land</SelectItem>
+                          <SelectItem value="tired_landlord">Tired Landlord</SelectItem>
                         </SelectContent>
                       </Select>
                     ) : (

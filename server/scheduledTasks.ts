@@ -1,13 +1,16 @@
 import * as cron from 'node-cron';
 import { sheriffSaleScraper } from './sheriffSaleScraper';
+import { probateScraper } from './probateScraper';
 
 export class ScheduledTasks {
   private sheriffSaleJob: any | null = null;
+  private probateJob: any | null = null;
   private currentMonth: number | null = null;
   private foundThisMonth: boolean = false;
 
   constructor() {
     this.startSheriffSaleMonitoring();
+    this.startProbateMonitoring();
   }
 
   /**
@@ -80,6 +83,76 @@ export class ScheduledTasks {
   }
 
   /**
+   * Starts the daily probate monitoring
+   * Runs daily at 10 AM to check for new Letters of Administration cases
+   */
+  private startProbateMonitoring(): void {
+    console.log('🗓️ Starting probate monitoring schedule...');
+
+    // Run every day at 10 AM (1 hour after sheriff sale check)
+    this.probateJob = cron.schedule('0 10 * * *', async () => {
+      console.log('🔍 Checking for probate updates (Letters of Administration)...');
+      
+      try {
+        // Use a system user ID for automated imports
+        const systemUserId = 'system-probate-scraper';
+        
+        const result = await probateScraper.processNewProbateCases(systemUserId);
+        
+        if (result.success && result.imported && result.imported > 0) {
+          console.log(`✅ ${result.message}`);
+          
+          // Send notification about probate import
+          await this.sendNotification({
+            type: 'success',
+            message: result.message,
+            imported: result.imported,
+            errors: result.errors,
+            source: 'probate'
+          });
+        } else {
+          console.log(`ℹ️ Probate check: ${result.message}`);
+        }
+        
+      } catch (error) {
+        console.error('❌ Error in scheduled probate check:', error);
+        
+        await this.sendNotification({
+          type: 'error',
+          message: error instanceof Error ? error.message : 'Unknown error occurred',
+          source: 'probate'
+        });
+      }
+    });
+
+    // Start the probate cron job
+    this.probateJob.start();
+    console.log('✅ Probate monitoring scheduled successfully');
+  }
+
+  /**
+   * Manually trigger a probate check (for testing or immediate needs)
+   */
+  async triggerManualProbateCheck(userId: string): Promise<{
+    success: boolean;
+    message: string;
+    imported?: number;
+    errors?: number;
+  }> {
+    console.log('🔧 Manual probate check triggered');
+    
+    try {
+      return await probateScraper.processNewProbateCases(userId);
+    } catch (error) {
+      console.error('❌ Error in manual probate check:', error);
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+    }
+  }
+
+  /**
    * Manually trigger a sheriff sale check (for testing or immediate needs)
    */
   async triggerManualCheck(userId: string): Promise<{
@@ -108,21 +181,23 @@ export class ScheduledTasks {
   }
 
   /**
-   * Send notifications about sheriff sale processing results
+   * Send notifications about processing results (sheriff sale or probate)
    */
   private async sendNotification(notification: {
     type: 'success' | 'error';
     message: string;
     imported?: number;
     errors?: number;
+    source?: 'sheriff' | 'probate';
   }): Promise<void> {
     // This is where you could integrate with email, Slack, SMS, etc.
     // For now, we'll just log to console
     
     const timestamp = new Date().toISOString();
+    const sourceLabel = notification.source === 'probate' ? 'PROBATE' : 'SHERIFF SALE';
     
     if (notification.type === 'success') {
-      console.log(`🔔 SUCCESS NOTIFICATION [${timestamp}]: ${notification.message}`);
+      console.log(`🔔 ${sourceLabel} SUCCESS [${timestamp}]: ${notification.message}`);
       if (notification.imported) {
         console.log(`   📊 Imported: ${notification.imported} leads`);
       }
@@ -130,7 +205,7 @@ export class ScheduledTasks {
         console.log(`   ⚠️ Errors: ${notification.errors} properties failed`);
       }
     } else {
-      console.log(`🚨 ERROR NOTIFICATION [${timestamp}]: ${notification.message}`);
+      console.log(`🚨 ${sourceLabel} ERROR [${timestamp}]: ${notification.message}`);
     }
   }
 
@@ -142,22 +217,38 @@ export class ScheduledTasks {
       this.sheriffSaleJob.destroy();
       console.log('🛑 Sheriff sale monitoring stopped');
     }
+    if (this.probateJob) {
+      this.probateJob.destroy();
+      console.log('🛑 Probate monitoring stopped');
+    }
   }
 
   /**
    * Get current monitoring status
    */
   getStatus(): {
-    isRunning: boolean;
-    currentMonth: number | null;
-    foundThisMonth: boolean;
-    nextCheck: string | null;
+    sheriffSale: {
+      isRunning: boolean;
+      currentMonth: number | null;
+      foundThisMonth: boolean;
+      nextCheck: string | null;
+    };
+    probate: {
+      isRunning: boolean;
+      nextCheck: string | null;
+    };
   } {
     return {
-      isRunning: this.sheriffSaleJob !== null,
-      currentMonth: this.currentMonth,
-      foundThisMonth: this.foundThisMonth,
-      nextCheck: this.sheriffSaleJob ? 'Daily at 9:00 AM' : null
+      sheriffSale: {
+        isRunning: this.sheriffSaleJob !== null,
+        currentMonth: this.currentMonth,
+        foundThisMonth: this.foundThisMonth,
+        nextCheck: this.sheriffSaleJob ? 'Daily at 9:00 AM' : null
+      },
+      probate: {
+        isRunning: this.probateJob !== null,
+        nextCheck: this.probateJob ? 'Daily at 10:00 AM' : null
+      }
     };
   }
 }

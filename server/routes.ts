@@ -208,6 +208,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Manual trigger for probate scraper
+  app.post('/api/probate/trigger', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!['agent', 'wholesaler'].includes(user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const result = await scheduledTasks.triggerManualProbateCheck(userId);
+      
+      if (result.success) {
+        res.json({
+          message: result.message,
+          imported: result.imported,
+          errors: result.errors
+        });
+      } else {
+        res.status(500).json({ message: result.message });
+      }
+    } catch (error) {
+      console.error("Error triggering probate check:", error);
+      res.status(500).json({ message: "Failed to trigger probate check" });
+    }
+  });
+
   // Import leads from sheriff sale data
   app.post('/api/leads/import', isAuthenticated, async (req: any, res) => {
     try {
