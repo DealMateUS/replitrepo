@@ -27,6 +27,8 @@ export default function Dashboard() {
   const [showLeadDetailDialog, setShowLeadDetailDialog] = useState(false);
   const [showAddNoteDialog, setShowAddNoteDialog] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  const [isEditingLead, setIsEditingLead] = useState(false);
+  const [editLeadData, setEditLeadData] = useState<Partial<Lead>>({});
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -1164,10 +1166,29 @@ export default function Dashboard() {
       </div>
 
       {/* Lead Detail Modal */}
-      <Dialog open={showLeadDetailDialog} onOpenChange={setShowLeadDetailDialog}>
+      <Dialog open={showLeadDetailDialog} onOpenChange={(open) => {
+        setShowLeadDetailDialog(open);
+        if (!open) {
+          setIsEditingLead(false);
+          setEditLeadData({});
+        } else if (selectedLead) {
+          setEditLeadData(selectedLead);
+        }
+      }}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Lead Details - {selectedLead?.ownerName}</DialogTitle>
+            <div className="flex justify-between items-center">
+              <DialogTitle>Lead Details - {selectedLead?.ownerName}</DialogTitle>
+              {!isEditingLead && (
+                <Button 
+                  variant="outline" 
+                  onClick={() => setIsEditingLead(true)}
+                  data-testid="button-edit-lead"
+                >
+                  ✏️ Edit
+                </Button>
+              )}
+            </div>
           </DialogHeader>
           {selectedLead && (
             <div className="space-y-6">
@@ -1179,9 +1200,10 @@ export default function Dashboard() {
                     <Label htmlFor="ownerName">Owner Name</Label>
                     <Input 
                       id="ownerName" 
-                      value={selectedLead.ownerName} 
-                      readOnly 
-                      className="bg-muted"
+                      value={isEditingLead ? editLeadData.ownerName || '' : selectedLead.ownerName} 
+                      readOnly={!isEditingLead}
+                      className={!isEditingLead ? "bg-muted" : ""}
+                      onChange={(e) => isEditingLead && setEditLeadData(prev => ({...prev, ownerName: e.target.value}))}
                     />
                   </div>
                   <div className="space-y-2">
@@ -1189,11 +1211,12 @@ export default function Dashboard() {
                     <div className="flex gap-2">
                       <Input 
                         id="ownerPhone" 
-                        value={selectedLead.ownerPhone || 'Not provided'} 
-                        readOnly 
-                        className="bg-muted"
+                        value={isEditingLead ? (editLeadData.ownerPhone || '') : (selectedLead.ownerPhone || 'Not provided')}
+                        readOnly={!isEditingLead}
+                        className={!isEditingLead ? "bg-muted" : ""}
+                        onChange={(e) => isEditingLead && setEditLeadData(prev => ({...prev, ownerPhone: e.target.value}))}
                       />
-                      {selectedLead.ownerPhone && (
+                      {!isEditingLead && selectedLead.ownerPhone && (
                         <Button 
                           variant="outline" 
                           onClick={() => window.open(`tel:${selectedLead.ownerPhone}`, '_self')}
@@ -1208,11 +1231,12 @@ export default function Dashboard() {
                     <div className="flex gap-2">
                       <Input 
                         id="ownerEmail" 
-                        value={selectedLead.ownerEmail || 'Not provided'} 
-                        readOnly 
-                        className="bg-muted"
+                        value={isEditingLead ? (editLeadData.ownerEmail || '') : (selectedLead.ownerEmail || 'Not provided')}
+                        readOnly={!isEditingLead}
+                        className={!isEditingLead ? "bg-muted" : ""}
+                        onChange={(e) => isEditingLead && setEditLeadData(prev => ({...prev, ownerEmail: e.target.value}))}
                       />
-                      {selectedLead.ownerEmail && (
+                      {!isEditingLead && selectedLead.ownerEmail && (
                         <Button 
                           variant="outline" 
                           onClick={() => window.open(`mailto:${selectedLead.ownerEmail}`, '_blank')}
@@ -1229,9 +1253,26 @@ export default function Dashboard() {
                   <h3 className="text-lg font-semibold">Lead Information</h3>
                   <div className="space-y-2">
                     <Label>Lead Type</Label>
-                    <Badge variant={getLeadTypeBadgeVariant(selectedLead.leadType)}>
-                      {selectedLead.leadType.replace('_', ' ')}
-                    </Badge>
+                    {isEditingLead ? (
+                      <Select 
+                        value={editLeadData.leadType || selectedLead.leadType}
+                        onValueChange={(value) => setEditLeadData(prev => ({...prev, leadType: value as any}))}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="seller_lead">Seller Lead</SelectItem>
+                          <SelectItem value="buyer_lead">Buyer Lead</SelectItem>
+                          <SelectItem value="investor_lead">Investor Lead</SelectItem>
+                          <SelectItem value="foreclosure">Foreclosure</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Badge variant={getLeadTypeBadgeVariant(selectedLead.leadType)}>
+                        {selectedLead.leadType.replace('_', ' ')}
+                      </Badge>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label>Source</Label>
@@ -1318,6 +1359,63 @@ export default function Dashboard() {
                   />
                 </div>
               </div>
+
+              {/* Save/Cancel buttons when editing */}
+              {isEditingLead && (
+                <div className="flex justify-end gap-2 pt-4 border-t">
+                  <Button 
+                    variant="outline" 
+                    onClick={() => {
+                      setIsEditingLead(false);
+                      setEditLeadData(selectedLead || {});
+                    }}
+                    data-testid="button-cancel-edit"
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    onClick={async () => {
+                      if (!selectedLead) return;
+                      
+                      try {
+                        const response = await fetch(`/api/leads/${selectedLead.id}`, {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          credentials: 'include',
+                          body: JSON.stringify({
+                            ownerName: editLeadData.ownerName,
+                            ownerPhone: editLeadData.ownerPhone,
+                            ownerEmail: editLeadData.ownerEmail,
+                            leadType: editLeadData.leadType
+                          })
+                        });
+                        
+                        if (response.ok) {
+                          toast({
+                            title: "Lead Updated",
+                            description: "Lead information has been saved successfully"
+                          });
+                          
+                          queryClient.invalidateQueries({ queryKey: ['/api/leads'] });
+                          setIsEditingLead(false);
+                          setShowLeadDetailDialog(false);
+                        } else {
+                          throw new Error('Failed to update lead');
+                        }
+                      } catch (error) {
+                        toast({
+                          title: "Error",
+                          description: "Failed to save lead changes",
+                          variant: "destructive"
+                        });
+                      }
+                    }}
+                    data-testid="button-save-lead"
+                  >
+                    💾 Save Changes
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
