@@ -1171,8 +1171,6 @@ export default function Dashboard() {
         if (!open) {
           setIsEditingLead(false);
           setEditLeadData({});
-        } else if (selectedLead) {
-          setEditLeadData(selectedLead);
         }
       }}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -1182,7 +1180,16 @@ export default function Dashboard() {
               {!isEditingLead && (
                 <Button 
                   variant="outline" 
-                  onClick={() => setIsEditingLead(true)}
+                  onClick={() => {
+                    setIsEditingLead(true);
+                    setEditLeadData({
+                      ...selectedLead,
+                      ownerName: selectedLead?.ownerName || '',
+                      ownerPhone: selectedLead?.ownerPhone || '',
+                      ownerEmail: selectedLead?.ownerEmail || '',
+                      leadType: selectedLead?.leadType || 'seller_lead'
+                    });
+                  }}
                   data-testid="button-edit-lead"
                 >
                   ✏️ Edit
@@ -1200,7 +1207,7 @@ export default function Dashboard() {
                     <Label htmlFor="ownerName">Owner Name</Label>
                     <Input 
                       id="ownerName" 
-                      value={isEditingLead ? editLeadData.ownerName || '' : selectedLead.ownerName} 
+                      value={isEditingLead ? (editLeadData.ownerName ?? selectedLead.ownerName) : selectedLead.ownerName} 
                       readOnly={!isEditingLead}
                       className={!isEditingLead ? "bg-muted" : ""}
                       onChange={(e) => isEditingLead && setEditLeadData(prev => ({...prev, ownerName: e.target.value}))}
@@ -1211,7 +1218,7 @@ export default function Dashboard() {
                     <div className="flex gap-2">
                       <Input 
                         id="ownerPhone" 
-                        value={isEditingLead ? (editLeadData.ownerPhone || '') : (selectedLead.ownerPhone || 'Not provided')}
+                        value={isEditingLead ? (editLeadData.ownerPhone ?? selectedLead.ownerPhone ?? '') : (selectedLead.ownerPhone || 'Not provided')}
                         readOnly={!isEditingLead}
                         className={!isEditingLead ? "bg-muted" : ""}
                         onChange={(e) => isEditingLead && setEditLeadData(prev => ({...prev, ownerPhone: e.target.value}))}
@@ -1231,7 +1238,7 @@ export default function Dashboard() {
                     <div className="flex gap-2">
                       <Input 
                         id="ownerEmail" 
-                        value={isEditingLead ? (editLeadData.ownerEmail || '') : (selectedLead.ownerEmail || 'Not provided')}
+                        value={isEditingLead ? (editLeadData.ownerEmail ?? selectedLead.ownerEmail ?? '') : (selectedLead.ownerEmail || 'Not provided')}
                         readOnly={!isEditingLead}
                         className={!isEditingLead ? "bg-muted" : ""}
                         onChange={(e) => isEditingLead && setEditLeadData(prev => ({...prev, ownerEmail: e.target.value}))}
@@ -1255,7 +1262,7 @@ export default function Dashboard() {
                     <Label>Lead Type</Label>
                     {isEditingLead ? (
                       <Select 
-                        value={editLeadData.leadType || selectedLead.leadType}
+                        value={editLeadData.leadType ?? selectedLead.leadType}
                         onValueChange={(value) => setEditLeadData(prev => ({...prev, leadType: value as any}))}
                       >
                         <SelectTrigger>
@@ -1367,7 +1374,7 @@ export default function Dashboard() {
                     variant="outline" 
                     onClick={() => {
                       setIsEditingLead(false);
-                      setEditLeadData(selectedLead || {});
+                      setEditLeadData({});
                     }}
                     data-testid="button-cancel-edit"
                   >
